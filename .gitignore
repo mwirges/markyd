@@ -1,0 +1,9 @@
+.build/
+DerivedData/
+Markyd.xcodeproj/
+WebRenderer/node_modules/
+.asc.env
+.DS_Store
+*.xcuserstate
+xcuserdata/
+*.xcuserdatad/

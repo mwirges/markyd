@@ -1,0 +1,30 @@
+{
+  "name": "markyd-web-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline Markdown, KaTeX, Highlight.js, and Mermaid renderer bundle for Markyd",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dompurify": "^3.2.4",
+    "highlight.js": "^11.11.1",
+    "katex": "^0.16.21",
+    "markdown-it": "^14.1.0",
+    "markdown-it-abbr": "^2.0.0",
+    "markdown-it-deflist": "^3.0.0",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-sub": "^2.0.0",
+    "markdown-it-sup": "^2.0.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "mermaid": "^11.4.1"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.7",
+    "@types/markdown-it": "^14.1.2",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3"
+  }
+}

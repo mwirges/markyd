@@ -1,0 +1,38 @@
+Title: MultiMarkdown Disambiguation Specification
+Author: Markyd Engineering
+Date: 2026-12-11
+Tags: multimarkdown, mmd, disambiguation
+
+# MultiMarkdown vs. Mermaid `.mmd` Detection
+
+The `.mmd` file extension is shared across two distinct formats: **Mermaid** diagram specifications and **MultiMarkdown** prose documents. Markyd inspects the leading content of every `.mmd` file before choosing a rendering mode.
+
+*[MMD]: MultiMarkdown
+*[YAML]: YAML Ain't Markup Language
+*[CLI]: Command Line Interface
+
+## How Detection Works
+
+When opening a `.mmd` file or stdin buffer, `DocumentKind.detect(url:content:)` strips:
+
+1. Leading whitespace and blank lines
+2. Leading `%%` Mermaid comment lines
+3. Optional leading `--- ... ---` YAML configuration blocks
+
+If the first remaining directive matches a known Mermaid diagram header (`flowchart`, `sequenceDiagram`, `classDiagram`, `erDiagram`, `gantt`, `mindmap`, `gitGraph`, and others), Markyd opens the document in **Mermaid** stage mode. Otherwise, it treats the `.mmd` file as **MultiMarkdown** prose—like this document![^mmd-override]
+
+## Supported MultiMarkdown Features
+
+| Feature | Syntax Example | Rendered Output |
+| :--- | :--- | :--- |
+| Metadata Header | `Title: Document Name` | Collapsible glass metadata card |
+| Footnotes | `[^label]` + `[^label]: note` | Linked bottom footnote section |
+| Abbreviations | `*[CLI]: Command Line Interface` | `<abbr>` hover tooltip |
+| Definition Lists | `Term` / `: Definition` | Structured `<dl>` list |
+| Tables & Code | GFM + fenced blocks | Frosted glass cards |
+
+## Override Anytime
+
+Even when auto-detection selects MultiMarkdown or Mermaid, you can switch modes live using the **Mermaid ↔ Markdown** toggle in the floating toolbar (or pass `--mode` via the `CLI`).
+
+[^mmd-override]: Manual mode overrides apply immediately to the active tab without modifying the source file on disk.

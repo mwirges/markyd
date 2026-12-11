@@ -1,0 +1,155 @@
+name: Markyd
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    ARCHS: arm64
+    SUPPORTED_PLATFORMS: macosx
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    DEVELOPMENT_TEAM: RB77BW6U32
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+  configs:
+    Debug:
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "-"
+    Release:
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "Developer ID Application"
+      OTHER_CODE_SIGN_FLAGS: "--timestamp"
+
+targets:
+  MarkydCore:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Sources/MarkydCore
+    settings:
+      base:
+        PRODUCT_NAME: MarkydCore
+        PRODUCT_BUNDLE_IDENTIFIER: com.bitwarehouse.markyd.core
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: YES
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - sdk: WebKit.framework
+      - sdk: ImageIO.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: AppKit.framework
+
+  MarkydCLI:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Sources/MarkydCLI
+    settings:
+      base:
+        PRODUCT_NAME: markyd-cli
+        PRODUCT_BUNDLE_IDENTIFIER: com.bitwarehouse.markyd.cli
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "@executable_path"
+          - "@executable_path/../Frameworks"
+    dependencies:
+      - target: MarkydCore
+
+  Markyd:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/MarkydApp
+      - path: Resources/Assets.xcassets
+      - path: Resources/WebBundle
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: Markyd
+        PRODUCT_BUNDLE_IDENTIFIER: com.bitwarehouse.markyd
+        INFOPLIST_FILE: Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_HARDENED_RUNTIME: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "@executable_path/../Frameworks"
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: Resources/Markyd.Debug.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: Resources/Markyd.entitlements
+    dependencies:
+      - target: MarkydCore
+        embed: true
+      - target: MarkydCLI
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
+
+  MarkydCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/MarkydCoreTests
+    settings:
+      base:
+        PRODUCT_NAME: MarkydCoreTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.bitwarehouse.markyd.core-tests
+        GENERATE_INFOPLIST_FILE: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+          - "@loader_path/../Frameworks"
+          - "@loader_path/../../.."
+    dependencies:
+      - target: MarkydCore
+
+  MarkydUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: Tests/MarkydUITests
+    settings:
+      base:
+        PRODUCT_NAME: MarkydUITests
+        PRODUCT_BUNDLE_IDENTIFIER: com.bitwarehouse.markyd.ui-tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Markyd
+    dependencies:
+      - target: Markyd
+
+schemes:
+  Markyd:
+    build:
+      targets:
+        Markyd: all
+        MarkydCoreTests: [test]
+    test:
+      config: Debug
+      targets:
+        - MarkydCoreTests
+
+  MarkydTests:
+    build:
+      targets:
+        MarkydCoreTests: [test]
+    test:
+      config: Debug
+      targets:
+        - MarkydCoreTests
+
+  MarkydUITests:
+    build:
+      targets:
+        Markyd: [test, run]
+        MarkydUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - MarkydUITests

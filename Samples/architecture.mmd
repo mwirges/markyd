@@ -1,0 +1,35 @@
+%% Standalone Mermaid Diagram — automatically detected as Mermaid mode (.mmd)
+flowchart TB
+    subgraph Entry["Entry Points"]
+        Finder["Finder / Dock Drop\n(.md, .mmd, Folder)"]
+        CLI["markyd CLI\n(files, dirs, stdin -)"]
+        URL["markyd://open?req=uuid"]
+    end
+
+    subgraph Core["MarkydCore.framework (Swift 6)"]
+        Loader["DocumentLoader\n& DocumentKind.detect"]
+        Watcher["FileWatcher\n(80ms Debounce + Atomic Rename)"]
+        Scheme["LocalAssetSchemeHandler\n(markyd-app:// & markyd-local://)"]
+        Tree["WorkspaceNode\n(Lazy Directory Tree)"]
+    end
+
+    subgraph Shell["Markyd.app (SwiftUI + Liquid Glass)"]
+        Tabs["Tabbed GlassWindowRoot"]
+        Sidebar["TOC & File Sidebar"]
+        WebView["Transparent WKWebView\n(Shared WKProcessPool)"]
+    end
+
+    subgraph Bundle["Resources/WebBundle (100% Offline)"]
+        MD["markdown-it + KaTeX\n+ highlight.js + DOMPurify"]
+        Mermaid["Mermaid + Interactive\nPan / Zoom / SVG Export"]
+    end
+
+    Finder --> Loader
+    CLI --> URL --> Loader
+    Loader --> Watcher
+    Loader --> Tabs
+    Tree --> Sidebar
+    Tabs --> WebView
+    Scheme --> WebView
+    WebView <-->|MarkydBridge| MD
+    WebView <-->|MarkydBridge| Mermaid

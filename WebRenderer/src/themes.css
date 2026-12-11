@@ -1,0 +1,1187 @@
+/* ==========================================================================
+   Markyd Liquid Glass Themes & Typography
+   100% offline, transparent WebView canvas for macOS 26 Liquid Glass
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+  --font-scale: 1;
+  --glass-opacity: 0.72;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Default theme tokens (liquid-glass) */
+  --text-primary: light-dark(#15181e, #f1f4f9);
+  --text-secondary: light-dark(#525b6c, #a4afc2);
+  --text-muted: light-dark(#6d778a, #7d889c);
+
+  --accent: light-dark(#007aff, #0a84ff);
+  --accent-soft: light-dark(rgba(0, 122, 255, 0.13), rgba(10, 132, 255, 0.2));
+  --accent-text: light-dark(#005ec4, #5cb2ff);
+
+  --surface-base: light-dark(#f6f8fc, #161a22);
+  --surface-elevated: light-dark(#ffffff, #1e232e);
+  --surface-code: light-dark(#eff3fa, #11151d);
+  --surface-thead: light-dark(rgba(240, 244, 252, 0.94), rgba(24, 29, 39, 0.94));
+
+  --border-glass: light-dark(rgba(18, 28, 45, 0.12), rgba(255, 255, 255, 0.14));
+  --border-subtle: light-dark(rgba(18, 28, 45, 0.08), rgba(255, 255, 255, 0.08));
+  --shadow-glass: light-dark(
+    0 8px 28px rgba(15, 23, 42, 0.08),
+    0 10px 30px rgba(0, 0, 0, 0.34)
+  );
+  --specular-highlight: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.12));
+
+  --scrollbar-thumb: light-dark(rgba(60, 72, 92, 0.48), rgba(190, 204, 224, 0.45));
+  --scrollbar-track: transparent;
+
+  --mark-bg: light-dark(rgba(255, 212, 59, 0.42), rgba(255, 204, 0, 0.32));
+  --mark-active-bg: light-dark(rgba(255, 149, 0, 0.78), rgba(255, 159, 10, 0.8));
+  --mark-active-text: light-dark(#111111, #111111);
+
+  /* Syntax highlighting tokens */
+  --hljs-text: light-dark(#1f2328, #e6edf3);
+  --hljs-comment: light-dark(#6a737d, #8b949e);
+  --hljs-keyword: light-dark(#cf222e, #ff7b72);
+  --hljs-string: light-dark(#0a3069, #a5d6ff);
+  --hljs-number: light-dark(#0550ae, #79c0ff);
+  --hljs-function: light-dark(#8250df, #d2a8ff);
+  --hljs-type: light-dark(#953800, #ffa657);
+  --hljs-attr: light-dark(#116329, #7ee787);
+  --hljs-meta: light-dark(#57606a, #9da7b3);
+
+  /* Callout palette */
+  --callout-note: light-dark(#0969da, #4493f8);
+  --callout-tip: light-dark(#1a7f37, #3fb950);
+  --callout-important: light-dark(#8250df, #ab7df8);
+  --callout-warning: light-dark(#9a6700, #d29922);
+  --callout-caution: light-dark(#cf222e, #f85149);
+
+  /* Computed frosted glass surfaces honoring --glass-opacity */
+  --glass-card-bg: color-mix(in srgb, var(--surface-base) calc(var(--glass-opacity) * 100%), transparent);
+  --glass-elevated-bg: color-mix(in srgb, var(--surface-elevated) calc(min(0.96, var(--glass-opacity) + 0.12) * 100%), transparent);
+  --glass-code-bg: color-mix(in srgb, var(--surface-code) calc(min(0.94, var(--glass-opacity) + 0.1) * 100%), transparent);
+
+  accent-color: var(--accent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+html[data-appearance="light"] {
+  color-scheme: light;
+}
+
+html[data-appearance="dark"] {
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   6 Glass Themes (matching ThemePreset IDs)
+   ========================================================================== */
+
+html[data-theme="liquid-glass"] {
+  --text-primary: light-dark(#14171d, #f1f4f9);
+  --text-secondary: light-dark(#515b6d, #a6b1c4);
+  --accent: light-dark(#007aff, #0a84ff);
+  --accent-text: light-dark(#005ec4, #64b5ff);
+  --surface-base: light-dark(#f4f7fc, #161b24);
+  --surface-elevated: light-dark(#ffffff, #1e2430);
+  --surface-code: light-dark(#eef2fa, #10141c);
+  --surface-thead: light-dark(rgba(238, 243, 252, 0.94), rgba(22, 27, 36, 0.94));
+}
+
+html[data-theme="frosted-paper"] {
+  --text-primary: light-dark(#2a241d, #f2ece2);
+  --text-secondary: light-dark(#675c4f, #b5aa99);
+  --text-muted: light-dark(#817465, #8e8476);
+  --accent: light-dark(#c05621, #f0884d);
+  --accent-soft: light-dark(rgba(192, 86, 33, 0.13), rgba(240, 136, 77, 0.2));
+  --accent-text: light-dark(#9c4114, #f5a373);
+  --surface-base: light-dark(#faf5ec, #231e19);
+  --surface-elevated: light-dark(#fffcf7, #2c2620);
+  --surface-code: light-dark(#f3ece0, #1b1713);
+  --surface-thead: light-dark(rgba(247, 240, 228, 0.95), rgba(35, 30, 25, 0.95));
+  --border-glass: light-dark(rgba(74, 56, 35, 0.14), rgba(246, 232, 212, 0.14));
+  --hljs-keyword: light-dark(#b23a1e, #ff8f6b);
+  --hljs-string: light-dark(#3b6b35, #9ad28c);
+  --hljs-function: light-dark(#7c499c, #d4a6f7);
+}
+
+html[data-theme="obsidian-frost"] {
+  --text-primary: light-dark(#141726, #edf1ff);
+  --text-secondary: light-dark(#4e5573, #9ca6cc);
+  --text-muted: light-dark(#6a7191, #7781a8);
+  --accent: light-dark(#5b4ef0, #38bdf8);
+  --accent-soft: light-dark(rgba(91, 78, 240, 0.13), rgba(56, 189, 248, 0.2));
+  --accent-text: light-dark(#483bd4, #7dd3fc);
+  --surface-base: light-dark(#eef1fb, #0c0f1a);
+  --surface-elevated: light-dark(#f8f9ff, #131728);
+  --surface-code: light-dark(#e6eaf7, #080a12);
+  --surface-thead: light-dark(rgba(232, 236, 250, 0.95), rgba(14, 18, 32, 0.95));
+  --border-glass: light-dark(rgba(30, 38, 76, 0.13), rgba(148, 178, 255, 0.16));
+  --hljs-keyword: light-dark(#6b21a8, #c084fc);
+  --hljs-string: light-dark(#0f766e, #5eead4);
+  --hljs-number: light-dark(#1d4ed8, #60a5fa);
+}
+
+html[data-theme="nord-glass"] {
+  --text-primary: light-dark(#2e3440, #eceff4);
+  --text-secondary: light-dark(#4c566a, #b8c2d4);
+  --text-muted: light-dark(#677389, #8d99ae);
+  --accent: light-dark(#5e81ac, #88c0d0);
+  --accent-soft: light-dark(rgba(94, 129, 172, 0.15), rgba(136, 192, 208, 0.2));
+  --accent-text: light-dark(#466892, #8fbcbb);
+  --surface-base: light-dark(#eceff4, #242933);
+  --surface-elevated: light-dark(#f6f8fb, #2e3440);
+  --surface-code: light-dark(#e5e9f0, #1d222b);
+  --surface-thead: light-dark(rgba(229, 233, 240, 0.95), rgba(40, 46, 58, 0.95));
+  --border-glass: light-dark(rgba(46, 52, 64, 0.14), rgba(216, 222, 233, 0.15));
+  --hljs-text: light-dark(#2e3440, #d8dee9);
+  --hljs-comment: light-dark(#6c778c, #7b88a1);
+  --hljs-keyword: light-dark(#5e81ac, #81a1c1);
+  --hljs-string: light-dark(#4f7a44, #a3be8c);
+  --hljs-number: light-dark(#9a5389, #b48ead);
+  --hljs-function: light-dark(#3b6d82, #88c0d0);
+  --hljs-type: light-dark(#a65d28, #ebcb8b);
+}
+
+html[data-theme="solarized-mist"] {
+  --text-primary: light-dark(#243b42, #e6ebe6);
+  --text-secondary: light-dark(#586e75, #9cb0b3);
+  --text-muted: light-dark(#6b8087, #7d9296);
+  --accent: light-dark(#268bd2, #2aa198);
+  --accent-soft: light-dark(rgba(38, 139, 210, 0.14), rgba(42, 161, 152, 0.2));
+  --accent-text: light-dark(#1a6ca6, #3cc4ba);
+  --surface-base: light-dark(#fdf6e3, #002b36);
+  --surface-elevated: light-dark(#fffbf0, #073642);
+  --surface-code: light-dark(#eee8d5, #00212b);
+  --surface-thead: light-dark(rgba(238, 232, 213, 0.95), rgba(7, 54, 66, 0.95));
+  --border-glass: light-dark(rgba(88, 110, 117, 0.18), rgba(147, 161, 161, 0.18));
+  --hljs-keyword: light-dark(#859900, #859900);
+  --hljs-string: light-dark(#2aa198, #2aa198);
+  --hljs-number: light-dark(#d33682, #d33682);
+  --hljs-function: light-dark(#268bd2, #268bd2);
+  --hljs-type: light-dark(#b58900, #b58900);
+}
+
+html[data-theme="tokyo-crystal"] {
+  --text-primary: light-dark(#1f2438, #c0caf5);
+  --text-secondary: light-dark(#4f587a, #9aa5ce);
+  --text-muted: light-dark(#6c7599, #737aa2);
+  --accent: light-dark(#3d59a1, #7aa2f7);
+  --accent-soft: light-dark(rgba(61, 89, 161, 0.14), rgba(122, 162, 247, 0.2));
+  --accent-text: light-dark(#2f498c, #99b8ff);
+  --surface-base: light-dark(#eef1fb, #1a1b26);
+  --surface-elevated: light-dark(#f7f8fd, #24283b);
+  --surface-code: light-dark(#e4e8f5, #16161e);
+  --surface-thead: light-dark(rgba(228, 232, 245, 0.95), rgba(31, 35, 53, 0.95));
+  --border-glass: light-dark(rgba(36, 40, 59, 0.14), rgba(122, 162, 247, 0.18));
+  --hljs-text: light-dark(#24283b, #c0caf5);
+  --hljs-comment: light-dark(#6a7394, #565f89);
+  --hljs-keyword: light-dark(#7c3aed, #bb9af7);
+  --hljs-string: light-dark(#2e7d32, #9ece6a);
+  --hljs-number: light-dark(#c25d00, #ff9e64);
+  --hljs-function: light-dark(#2563eb, #7aa2f7);
+  --hljs-type: light-dark(#0e7490, #2ac3de);
+}
+
+/* High contrast scrollbar adaptation */
+@media (prefers-contrast: more) {
+  :root {
+    --scrollbar-thumb: light-dark(#111111, #ffffff);
+    --scrollbar-track: light-dark(#e5e5e5, #1c1c1c);
+    --border-glass: light-dark(rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.48));
+  }
+}
+
+/* Legacy fallback when scrollbar-color is unavailable */
+@supports not (scrollbar-color: auto) {
+  :root,
+  .table-wrapper,
+  pre,
+  .markyd-mermaid-viewport {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* ==========================================================================
+   Base Canvas & Typography
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: transparent;
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.markyd-document {
+  font-size: calc(16px * var(--font-scale, 1));
+  line-height: 1.68;
+  max-width: 860px;
+  margin-inline: auto;
+  padding: clamp(58px, 7vh, 76px) clamp(20px, 5vw, 48px) 84px;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+body.is-mermaid-stage .markyd-document {
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+/* Headings */
+.markyd-document h1,
+.markyd-document h2,
+.markyd-document h3,
+.markyd-document h4,
+.markyd-document h5,
+.markyd-document h6 {
+  font-family: var(--font-display);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  margin-block: 1.55em 0.6em;
+  scroll-margin-top: 72px;
+  color: var(--text-primary);
+}
+
+.markyd-document h1:first-child,
+.markyd-document h2:first-child,
+.markyd-document > :first-child {
+  margin-block-start: 0;
+}
+
+.markyd-document h1 {
+  font-size: 2.05em;
+  padding-block-end: 0.35em;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.markyd-document h2 {
+  font-size: 1.55em;
+  padding-block-end: 0.25em;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.markyd-document h3 { font-size: 1.28em; }
+.markyd-document h4 { font-size: 1.08em; }
+.markyd-document h5 { font-size: 0.96em; }
+.markyd-document h6 {
+  font-size: 0.9em;
+  color: var(--text-secondary);
+}
+
+.markyd-document p {
+  margin-block: 0.85em;
+}
+
+.markyd-document a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent-text) 42%, transparent);
+  text-underline-offset: 0.18em;
+  transition: text-decoration-color 0.15s ease, opacity 0.15s ease;
+}
+
+.markyd-document a:hover {
+  text-decoration-color: var(--accent-text);
+}
+
+.markyd-document a.markyd-wikilink {
+  padding: 0.05em 0.32em;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.markyd-document a.markyd-wikilink:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* Lists & Task lists */
+.markyd-document ul,
+.markyd-document ol {
+  margin-block: 0.8em;
+  padding-inline-start: 1.6em;
+}
+
+.markyd-document li + li {
+  margin-block-start: 0.3em;
+}
+
+.markyd-document .contains-task-list {
+  list-style: none;
+  padding-inline-start: 1.55em;
+}
+
+.markyd-document .task-list-item {
+  position: relative;
+}
+
+.markyd-document .task-list-item-checkbox {
+  margin: 0 0.45em 0 -1.55em;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.14em;
+  accent-color: var(--accent);
+}
+
+/* Inline code & kbd */
+.markyd-document :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.14em 0.42em;
+  border-radius: 6px;
+  background: var(--glass-code-bg);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.markyd-document kbd {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  padding: 0.12em 0.42em;
+  border-radius: 5px;
+  background: var(--glass-elevated-bg);
+  border: 1px solid var(--border-glass);
+  box-shadow: inset 0 -1px 0 var(--border-glass);
+}
+
+.markyd-document hr {
+  border: 0;
+  height: 1px;
+  background: var(--border-glass);
+  margin-block: 2em;
+}
+
+/* Blockquotes */
+.markyd-document blockquote {
+  margin-block: 1.15em;
+  margin-inline: 0;
+  padding: 0.7em 1.1em;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--glass-card-bg);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  color: var(--text-secondary);
+}
+
+.markyd-document blockquote > :first-child { margin-block-start: 0; }
+.markyd-document blockquote > :last-child { margin-block-end: 0; }
+
+/* Definition lists & abbreviations */
+.markyd-document dl {
+  margin-block: 1em;
+}
+
+.markyd-document dt {
+  font-weight: 650;
+  margin-block-start: 0.8em;
+}
+
+.markyd-document dd {
+  margin-inline-start: 1.5em;
+  color: var(--text-secondary);
+}
+
+.markyd-document abbr[title] {
+  text-decoration: underline dotted var(--text-muted);
+  cursor: help;
+}
+
+/* ==========================================================================
+   Frontmatter Collapsible Glass Card
+   ========================================================================== */
+
+details.markyd-frontmatter {
+  margin-block: 0 1.6em;
+  border-radius: 12px;
+  background: var(--glass-card-bg);
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  overflow: hidden;
+}
+
+details.markyd-frontmatter > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 0.82em;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  background: linear-gradient(to bottom, var(--specular-highlight), transparent);
+}
+
+details.markyd-frontmatter > summary::-webkit-details-marker {
+  display: none;
+}
+
+.markyd-frontmatter-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.markyd-frontmatter-chevron {
+  transition: transform 0.18s ease;
+  opacity: 0.75;
+}
+
+details.markyd-frontmatter[open] .markyd-frontmatter-chevron {
+  transform: rotate(90deg);
+}
+
+.markyd-frontmatter-badge {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.markyd-frontmatter-grid {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) 1fr;
+  gap: 6px 16px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.86em;
+}
+
+.markyd-frontmatter-key {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.markyd-frontmatter-val {
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+/* ==========================================================================
+   GitHub & Obsidian Callouts
+   ========================================================================== */
+
+.markyd-callout {
+  --callout-color: var(--callout-note);
+  margin-block: 1.2em;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--callout-color) 9%, var(--glass-card-bg));
+  border: 1px solid color-mix(in srgb, var(--callout-color) 28%, var(--border-glass));
+  border-inline-start: 4px solid var(--callout-color);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  overflow: hidden;
+}
+
+.markyd-callout[data-callout="tip"],
+.markyd-callout[data-callout="hint"],
+.markyd-callout[data-callout="success"],
+.markyd-callout[data-callout="check"],
+.markyd-callout[data-callout="done"] {
+  --callout-color: var(--callout-tip);
+}
+
+.markyd-callout[data-callout="important"],
+.markyd-callout[data-callout="abstract"],
+.markyd-callout[data-callout="summary"],
+.markyd-callout[data-callout="tldr"],
+.markyd-callout[data-callout="example"] {
+  --callout-color: var(--callout-important);
+}
+
+.markyd-callout[data-callout="warning"],
+.markyd-callout[data-callout="attention"],
+.markyd-callout[data-callout="question"],
+.markyd-callout[data-callout="help"],
+.markyd-callout[data-callout="faq"] {
+  --callout-color: var(--callout-warning);
+}
+
+.markyd-callout[data-callout="caution"],
+.markyd-callout[data-callout="danger"],
+.markyd-callout[data-callout="error"],
+.markyd-callout[data-callout="failure"],
+.markyd-callout[data-callout="fail"],
+.markyd-callout[data-callout="missing"],
+.markyd-callout[data-callout="bug"] {
+  --callout-color: var(--callout-caution);
+}
+
+.markyd-callout-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 4px;
+  font-weight: 650;
+  font-size: 0.92em;
+  color: var(--callout-color);
+}
+
+.markyd-callout-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.markyd-callout-body {
+  padding: 2px 14px 12px;
+}
+
+.markyd-callout-body > :first-child { margin-block-start: 0.25em; }
+.markyd-callout-body > :last-child { margin-block-end: 0; }
+
+details.markyd-callout > summary.markyd-callout-header {
+  list-style: none;
+  cursor: pointer;
+  padding-bottom: 10px;
+}
+
+details.markyd-callout[open] > summary.markyd-callout-header {
+  padding-bottom: 4px;
+}
+
+details.markyd-callout > summary.markyd-callout-header::-webkit-details-marker {
+  display: none;
+}
+
+/* ==========================================================================
+   Frosted Glass Code Cards & Highlight.js Tokens
+   ========================================================================== */
+
+.markyd-code-card {
+  margin-block: 1.25em;
+  border-radius: 12px;
+  background: var(--glass-code-bg);
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  overflow: hidden;
+}
+
+.markyd-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(to bottom, var(--specular-highlight), transparent);
+}
+
+.markyd-code-lang {
+  font-family: var(--font-mono);
+  font-size: 0.74em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.markyd-copy-btn {
+  appearance: none;
+  border: 1px solid var(--border-glass);
+  background: var(--glass-elevated-bg);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.74em;
+  font-weight: 550;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.markyd-copy-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.markyd-copy-btn.is-copied {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.markyd-code-card pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+.markyd-code-card pre code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  line-height: 1.56;
+  color: var(--hljs-text);
+  background: transparent;
+  padding: 0;
+  border: 0;
+  display: block;
+}
+
+/* highlight.js class bindings */
+.hljs-comment,
+.hljs-quote { color: var(--hljs-comment); font-style: italic; }
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-subst { color: var(--hljs-keyword); font-weight: 550; }
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp { color: var(--hljs-string); }
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag .hljs-attr { color: var(--hljs-number); }
+.hljs-title,
+.hljs-section,
+.hljs-selector-id { color: var(--hljs-function); font-weight: 600; }
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-built_in { color: var(--hljs-type); }
+.hljs-attribute,
+.hljs-name,
+.hljs-selector-class { color: var(--hljs-attr); }
+.hljs-meta,
+.hljs-symbol,
+.hljs-bullet { color: var(--hljs-meta); }
+
+/* ==========================================================================
+   Responsive Frosted Glass Tables
+   ========================================================================== */
+
+.table-wrapper {
+  margin-block: 1.25em;
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 78vh);
+  container-type: inline-size;
+  border-radius: 12px;
+  background: var(--glass-card-bg);
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+.table-wrapper:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.table-wrapper table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 0.92em;
+  line-height: 1.48;
+}
+
+.table-wrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.table-wrapper th,
+.table-wrapper td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table-wrapper th {
+  font-weight: 650;
+  background: var(--surface-thead);
+  border-bottom: 1px solid var(--border-glass);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.table-wrapper tbody tr:nth-child(even) td {
+  background: light-dark(rgba(15, 23, 42, 0.025), rgba(255, 255, 255, 0.025));
+}
+
+.table-wrapper tbody tr:last-child td {
+  border-bottom: none;
+}
+
+@container (width < 460px) {
+  .table-wrapper[data-stackable="true"] table,
+  .table-wrapper[data-stackable="true"] thead,
+  .table-wrapper[data-stackable="true"] tbody,
+  .table-wrapper[data-stackable="true"] tr,
+  .table-wrapper[data-stackable="true"] th,
+  .table-wrapper[data-stackable="true"] td {
+    display: block;
+  }
+
+  .table-wrapper[data-stackable="true"] thead {
+    display: none;
+  }
+
+  .table-wrapper[data-stackable="true"] tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-glass);
+  }
+
+  .table-wrapper[data-stackable="true"] tr:last-child {
+    border-bottom: none;
+  }
+
+  .table-wrapper[data-stackable="true"] td {
+    border-bottom: none;
+    padding: 5px 14px;
+    background: transparent !important;
+  }
+
+  .table-wrapper[data-stackable="true"] td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: 650;
+    color: var(--text-secondary);
+  }
+}
+
+/* ==========================================================================
+   KaTeX Math
+   ========================================================================== */
+
+.markyd-math-block {
+  margin-block: 1.2em;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--glass-card-bg);
+  border: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  text-align: center;
+}
+
+.katex-error {
+  color: var(--callout-caution);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+/* ==========================================================================
+   Images, Placeholders & Lightbox
+   ========================================================================== */
+
+.markyd-document img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  cursor: zoom-in;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+
+.markyd-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 0.6em;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--glass-card-bg);
+  border: 1px dashed var(--border-glass);
+  color: var(--text-secondary);
+  font-size: 0.86em;
+  max-width: 100%;
+}
+
+.markyd-image-placeholder-badge {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.markyd-image-placeholder-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Lightbox modal */
+dialog.markyd-lightbox {
+  padding: 0;
+  border: 1px solid var(--border-glass);
+  border-radius: 16px;
+  background: var(--glass-elevated-bg);
+  color: var(--text-primary);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  max-width: min(92vw, 1280px);
+  max-height: 90vh;
+  width: fit-content;
+  margin: auto;
+  overflow: hidden;
+}
+
+dialog.markyd-lightbox::backdrop {
+  background: rgba(10, 12, 18, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.markyd-lightbox-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+}
+
+.markyd-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.markyd-lightbox-caption {
+  font-size: 0.84em;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markyd-lightbox-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.markyd-pill-btn {
+  appearance: none;
+  border: 1px solid var(--border-glass);
+  background: var(--glass-card-bg);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.markyd-pill-btn:hover {
+  border-color: var(--accent);
+}
+
+.markyd-lightbox-stage {
+  padding: 16px;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.markyd-lightbox-stage img {
+  max-width: 86vw;
+  max-height: 76vh;
+  object-fit: contain;
+  border-radius: 8px;
+  cursor: zoom-out;
+}
+
+.markyd-lightbox.is-actual-size .markyd-lightbox-stage img {
+  max-width: none;
+  max-height: none;
+}
+
+/* ==========================================================================
+   Mermaid Interactive Cards & Standalone Stage
+   ========================================================================== */
+
+.markyd-mermaid-card {
+  position: relative;
+  margin-block: 1.4em;
+  border-radius: 14px;
+  background: var(--glass-card-bg);
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  overflow: hidden;
+  height: clamp(280px, 52vh, 580px);
+}
+
+.markyd-mermaid-stage {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.markyd-mermaid-viewport {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.markyd-mermaid-viewport:active {
+  cursor: grabbing;
+}
+
+.markyd-mermaid-canvas {
+  transform-origin: center center;
+  will-change: transform;
+  padding: 28px;
+}
+
+.markyd-mermaid-canvas svg {
+  display: block;
+  max-width: none !important;
+  height: auto;
+}
+
+.markyd-mermaid-toolbar {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: var(--glass-elevated-bg);
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+}
+
+.markyd-mermaid-stage > .markyd-mermaid-toolbar {
+  bottom: 20px;
+  right: 20px;
+}
+
+.markyd-mermaid-toolbar button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 550;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.markyd-mermaid-toolbar button:hover {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.markyd-mermaid-zoom-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  min-width: 40px;
+  text-align: center;
+}
+
+.markyd-mermaid-error {
+  margin-block: 1.2em;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--callout-caution) 10%, var(--glass-card-bg));
+  border: 1px solid color-mix(in srgb, var(--callout-caution) 38%, var(--border-glass));
+  color: var(--text-primary);
+}
+
+.markyd-mermaid-stage .markyd-mermaid-error {
+  margin: 84px auto;
+  max-width: 680px;
+}
+
+.markyd-mermaid-error-title {
+  font-weight: 650;
+  color: var(--callout-caution);
+  margin-bottom: 6px;
+}
+
+.markyd-mermaid-error pre {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--glass-code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  overflow-x: auto;
+}
+
+/* Fullscreen Mermaid Modal */
+dialog.markyd-mermaid-modal {
+  padding: 0;
+  border: 1px solid var(--border-glass);
+  border-radius: 16px;
+  background: var(--glass-elevated-bg);
+  color: var(--text-primary);
+  width: 94vw;
+  height: 90vh;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  overflow: hidden;
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+}
+
+dialog.markyd-mermaid-modal::backdrop {
+  background: rgba(10, 12, 18, 0.65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.markyd-mermaid-modal-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.markyd-mermaid-modal-toolbar {
+  top: 14px;
+  right: 14px;
+  bottom: auto;
+}
+
+/* ==========================================================================
+   Find-in-Page & Footnotes
+   ========================================================================== */
+
+mark.markyd-find-hit {
+  background: var(--mark-bg);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+mark.markyd-find-hit.is-active {
+  background: var(--mark-active-bg);
+  color: var(--mark-active-text);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+.footnotes {
+  margin-top: 2.5em;
+  padding-top: 1em;
+  border-top: 1px solid var(--border-glass);
+  font-size: 0.9em;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Print Styles
+   ========================================================================== */
+
+@media print {
+  :root {
+    color-scheme: light;
+    --text-primary: #111111;
+    --text-secondary: #444444;
+    --surface-base: #ffffff;
+    --surface-elevated: #ffffff;
+    --surface-code: #f5f5f7;
+    --border-glass: #d0d7de;
+    --border-subtle: #e5e7eb;
+    --glass-opacity: 1;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .markyd-document {
+    max-width: none;
+    padding: 0;
+  }
+
+  .markyd-code-card,
+  .markyd-callout,
+  .table-wrapper,
+  .markyd-mermaid-card,
+  details.markyd-frontmatter,
+  blockquote {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .markyd-copy-btn,
+  .markyd-mermaid-toolbar {
+    display: none !important;
+  }
+
+  .table-wrapper {
+    max-block-size: none;
+    overflow: visible;
+  }
+}

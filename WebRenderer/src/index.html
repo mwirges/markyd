@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="liquid-glass" data-appearance="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src markyd-app:; style-src markyd-app: 'unsafe-inline'; font-src markyd-app: data:; img-src 'self' markyd-app: markyd-local: data: blob: https:; connect-src 'none';">
+  <title>Markyd</title>
+  <link rel="stylesheet" href="markyd-app://bundle/markyd.css">
+  <script defer src="markyd-app://bundle/markyd.js"></script>
+</head>
+<body>
+  <main id="markyd-root" class="markyd-document" role="main" tabindex="-1"></main>
+
+  <dialog id="markyd-lightbox" class="markyd-lightbox" closedby="any" aria-label="Image preview">
+    <div class="markyd-lightbox-frame">
+      <div class="markyd-lightbox-bar">
+        <span id="markyd-lightbox-caption" class="markyd-lightbox-caption"></span>
+        <div class="markyd-lightbox-actions">
+          <button type="button" id="markyd-lightbox-zoom" class="markyd-pill-btn" aria-label="Toggle actual size">100%</button>
+          <button type="button" id="markyd-lightbox-close" class="markyd-pill-btn" aria-label="Close preview">✕</button>
+        </div>
+      </div>
+      <div class="markyd-lightbox-stage">
+        <img id="markyd-lightbox-img" alt="">
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="markyd-mermaid-modal" class="markyd-mermaid-modal" closedby="any" aria-label="Fullscreen diagram">
+    <div class="markyd-mermaid-modal-shell">
+      <div class="markyd-mermaid-toolbar markyd-mermaid-modal-toolbar">
+        <button type="button" data-action="zoom-out" title="Zoom Out" aria-label="Zoom Out">−</button>
+        <span class="markyd-mermaid-zoom-label">100%</span>
+        <button type="button" data-action="zoom-in" title="Zoom In" aria-label="Zoom In">+</button>
+        <button type="button" data-action="fit" title="Fit to View" aria-label="Fit to View">Fit</button>
+        <button type="button" data-action="copy" title="Copy SVG" aria-label="Copy SVG">Copy SVG</button>
+        <button type="button" data-action="close" title="Close Fullscreen (Esc)" aria-label="Close Fullscreen">✕</button>
+      </div>
+      <div class="markyd-mermaid-viewport markyd-mermaid-modal-viewport">
+        <div class="markyd-mermaid-canvas"></div>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
