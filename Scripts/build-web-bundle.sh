@@ -17,6 +17,9 @@ if [[ ! -d "${WEB_DIR}/node_modules" || "${1:-}" == "--install" ]]; then
     npm install
 fi
 
+echo "==> Typechecking WebRenderer (npm run typecheck)"
+npm run typecheck
+
 echo "==> Building offline WebBundle via esbuild (node build.mjs)"
 node build.mjs
 

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  web-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: WebRenderer/package-lock.json
+      - name: Install WebRenderer dependencies
+        working-directory: WebRenderer
+        run: npm ci
+      - name: Typecheck and bundle WebRenderer
+        working-directory: WebRenderer
+        run: |
+          npm run typecheck
+          node build.mjs
+      - name: Leak and hygiene scan
+        run: |
+          if git grep -nE 'grokenspiel|/Users/mwirges|BEGIN .*PRIVATE|ghp_|gho_|AKIA' -- \
+            ':!Resources/WebBundle/*' \
+            ':!WebRenderer/package-lock.json' \
+            ':!Scripts/check.sh' \
+            ':!.githooks/*' \
+            ':!.github/workflows/ci.yml'; then
+            echo "ERROR: Sensitive or local reference found in tracked files." >&2
+            exit 1
+          fi
+
+  macos-tests:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: WebRenderer/package-lock.json
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build offline WebBundle
+        run: make web-bundle
+      - name: Generate Xcode project and run MarkydCoreTests
+        run: |
+          make generate
+          make test
+      - name: Validate Info.plist and project.yml target uniqueness
+        run: ./Scripts/check.sh --audit-only

@@ -1,0 +1,35 @@
+#!/usr/bin/env zsh
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+STAGED_FILES="$(git diff --cached --name-only --diff-filter=ACM)"
+if [[ -z "$STAGED_FILES" ]]; then
+    exit 0
+fi
+
+# Block sensitive files from ever being committed
+if echo "$STAGED_FILES" | grep -qE '(^|/)\.asc\.env$|\.p8$|\.p12$'; then
+    echo "ERROR: Refusing to commit sensitive credential file (.asc.env, .p8, or .p12)." >&2
+    exit 1
+fi
+
+# Block sensitive patterns in staged diffs (skip hook/audit definitions themselves)
+DIFF_TO_SCAN="$(git diff --cached --unified=0 -- . ':!.githooks/*' ':!Scripts/check.sh' ':!.github/workflows/*' || true)"
+if echo "$DIFF_TO_SCAN" | grep -E '^\+' | grep -qiE 'BEGIN .*PRIVATE|/Users/mwirges'; then
+    echo "ERROR: Staged diff contains a private key header or local user path (/Users/mwirges)." >&2
+    exit 1
+fi
+
+# Typecheck WebRenderer if any WebRenderer/ files are staged
+if echo "$STAGED_FILES" | grep -q '^WebRenderer/'; then
+    if [[ -d "${REPO_ROOT}/WebRenderer/node_modules" ]]; then
+        npm --prefix WebRenderer run typecheck
+    else
+        echo "Note: WebRenderer/node_modules missing; skipping npm typecheck in pre-commit." >&2
+    fi
+fi
+
+zsh -n Scripts/*.sh
+plutil -lint Resources/Info.plist >/dev/null

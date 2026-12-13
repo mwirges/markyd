@@ -729,7 +729,66 @@ function setupKeyboardNavigation(): void {
   });
 }
 
+function formatErrorArg(value: unknown): string {
+  if (value instanceof Error) {
+    return value.stack || value.message || String(value);
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'object' && value !== null) {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+}
+
+let errorForwardingInstalled = false;
+
+function setupErrorForwarding(): void {
+  if (errorForwardingInstalled) return;
+  errorForwardingInstalled = true;
+
+  let forwarding = false;
+  const emitConsoleError = (message: string) => {
+    if (forwarding || !message) return;
+    forwarding = true;
+    try {
+      postToSwift({ type: 'consoleError', message });
+    } finally {
+      forwarding = false;
+    }
+  };
+
+  const originalConsoleError = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    originalConsoleError(...args);
+    const formatted = args.map(formatErrorArg).join(' ').trim();
+    if (formatted) {
+      emitConsoleError(formatted);
+    }
+  };
+
+  window.addEventListener('error', (event: ErrorEvent) => {
+    const location =
+      event.filename && event.lineno
+        ? ` (${event.filename}:${event.lineno}:${event.colno})`
+        : '';
+    const detail = event.error ? formatErrorArg(event.error) : event.message || 'Runtime error';
+    emitConsoleError(`${detail}${location}`);
+  });
+
+  window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
+    const detail = formatErrorArg(event.reason);
+    emitConsoleError(`Unhandled promise rejection: ${detail}`);
+  });
+}
+
 function initializeBridge(): void {
+  setupErrorForwarding();
   window.MarkydBridge = {
     renderDocument,
     applyTheme,
@@ -758,6 +817,8 @@ function initializeBridge(): void {
 
   postToSwift({ type: 'ready' });
 }
+
+setupErrorForwarding();
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initializeBridge, { once: true });

@@ -1,5 +1,6 @@
 import AppKit
 import MarkydCore
+import os
 import SwiftUI
 @preconcurrency import WebKit
 
@@ -36,6 +37,8 @@ public final class WebEnvironment {
 /// Per-tab WebKit bridge controller managing a transparent WKWebView and `window.MarkydBridge` calls.
 @MainActor
 public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    private static let logger = Logger(subsystem: "com.bitwarehouse.markyd", category: "WebView")
+
     private struct PendingRender {
         let document: LoadedDocument
         let options: RenderOptions
@@ -227,12 +230,43 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
         webView.evaluateJavaScript(script) { [weak self] _, error in
             if let error {
                 Task { @MainActor in
+                    self?.logWebViewError("evaluateJavaScript(\(function)) failed: \(error.localizedDescription)")
                     self?.onRenderError?(error.localizedDescription)
                 }
             } else if function == "renderDocument" {
                 Task { @MainActor in
                     self?.onDidDispatchRender?()
                 }
+            }
+        }
+    }
+
+    private func logWebViewError(_ message: String) {
+        Self.logger.error("\(message, privacy: .public)")
+
+        let env = ProcessInfo.processInfo.environment
+        #if DEBUG
+        let writeStderr = true
+        #else
+        let writeStderr = env["MARKYD_DEBUG_LOG"] == "1"
+        #endif
+
+        let line = "[MarkydWebView] \(message)\n"
+        if writeStderr, let data = line.data(using: .utf8) {
+            FileHandle.standardError.write(data)
+        }
+
+        if let logPath = env["MARKYD_LOG_FILE"], !logPath.isEmpty,
+           let data = line.data(using: .utf8) {
+            let logURL = URL(fileURLWithPath: logPath)
+            if FileManager.default.fileExists(atPath: logURL.path) {
+                if let handle = try? FileHandle(forWritingTo: logURL) {
+                    _ = try? handle.seekToEnd()
+                    try? handle.write(contentsOf: data)
+                    try? handle.close()
+                }
+            } else {
+                try? data.write(to: logURL, options: .atomic)
             }
         }
     }
@@ -296,7 +330,12 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
 
         case "renderError":
             let errMessage = body["message"] as? String ?? "Unknown rendering error"
+            logWebViewError("renderError: \(errMessage)")
             onRenderError?(errMessage)
+
+        case "consoleError":
+            let errMessage = body["message"] as? String ?? "Unknown console error"
+            logWebViewError("consoleError: \(errMessage)")
 
         case "openFind":
             onOpenFind?()

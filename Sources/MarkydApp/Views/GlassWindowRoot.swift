@@ -480,6 +480,7 @@ public struct GlassWindowRoot: View {
         .liquidGlassPill()
         .padding(.bottom, 14)
         .padding(.horizontal, 16)
+        .accessibilityIdentifier("errorBanner")
     }
 
     // MARK: - Helpers

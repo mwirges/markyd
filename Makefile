@@ -7,10 +7,11 @@ ARCH := arm64
 DEST := platform=macOS,arch=$(ARCH)
 XCTEST := $(shell xcrun --find xctest)
 WEB_BUNDLE := Resources/WebBundle/index.html
-ICON_SRC ?= Design/IconCandidates/candidate-1-liquid-panes.png
+WEB_SRCS := $(wildcard WebRenderer/src/*) WebRenderer/build.mjs WebRenderer/package.json
+ICON_SRC ?= Design/IconCandidates/markyd-appicon-master.png
 CLI_INSTALL_DIR ?= $(HOME)/.local/bin
 
-.PHONY: all generate web-bundle build test test-ui icons archive dmg notarize install-cli clean help
+.PHONY: all generate web-bundle build test test-ui icons archive dmg notarize install-cli check audit install-hooks clean help
 
 all: build
 
@@ -26,7 +27,7 @@ generate: ## Regenerate Markyd.xcodeproj from project.yml
 web-bundle: ## Build offline WebRenderer bundle into Resources/WebBundle
 	./Scripts/build-web-bundle.sh
 
-$(WEB_BUNDLE):
+$(WEB_BUNDLE): $(WEB_SRCS)
 	./Scripts/build-web-bundle.sh
 
 build: $(PROJECT) $(WEB_BUNDLE) ## Build Markyd.app and embedded markyd CLI (Debug)
@@ -57,7 +58,7 @@ test-ui: $(PROJECT) $(WEB_BUNDLE) ## Run MarkydUITests under caffeinate
 		-derivedDataPath $(DERIVED) \
 		-collect-test-diagnostics never
 
-icons: ## Generate AppIcon.appiconset PNGs from ICON_SRC (default: candidate-1-liquid-panes.png)
+icons: ## Generate AppIcon.appiconset PNGs from ICON_SRC (default: markyd-appicon-master.png)
 	./Scripts/generate-appicon.sh "$(ICON_SRC)"
 
 archive: $(PROJECT) $(WEB_BUNDLE) ## Build Hardened Runtime Developer ID Release archive
@@ -77,6 +78,16 @@ install-cli: build ## Symlink built markyd CLI into ~/.local/bin/markyd
 		*":$(CLI_INSTALL_DIR):"*) ;; \
 		*) echo "Note: $(CLI_INSTALL_DIR) is not currently on your PATH." ;; \
 	esac
+
+check: ## Run full WebRenderer, Xcode, unit test, and hygiene checks
+	./Scripts/check.sh
+
+audit: ## Run fast lint, target-uniqueness, and leak/hygiene checks
+	./Scripts/check.sh --audit-only
+
+install-hooks: ## Configure git core.hooksPath to .githooks
+	git config core.hooksPath .githooks
+	@echo "Configured git core.hooksPath -> .githooks"
 
 clean: ## Remove generated Xcode project, DerivedData, and build artifacts
 	rm -rf .build DerivedData $(PROJECT)

@@ -25,4 +25,30 @@ final class MarkydUITests: XCTestCase {
         menuBar.menuBarItems["View"].click()
         XCTAssertTrue(app.menuItems["Command Palette…"].waitForExistence(timeout: 3), "Expected Command Palette… in View menu")
     }
+
+    func testColdLaunchOpensDocumentWithoutErrorBanner() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // MarkydUITests
+            .deletingLastPathComponent() // Tests
+            .deletingLastPathComponent() // repo root
+        let showcaseURL = repoRoot.appendingPathComponent("Samples/showcase.md")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: showcaseURL.path),
+            "Expected sample fixture at \(showcaseURL.path)"
+        )
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "--open", showcaseURL.path]
+        app.launch()
+
+        let mainWindow = app.windows.firstMatch
+        XCTAssertTrue(mainWindow.waitForExistence(timeout: 10), "Expected Markyd window to open for --open file")
+        XCTAssertEqual(app.windows.count, 1, "Expected exactly 1 window on cold launch with --open")
+
+        // Wait briefly for WKWebView initial load and JS renderDocument bridge completion.
+        Thread.sleep(forTimeInterval: 2.0)
+
+        XCTAssertFalse(app.otherElements["errorBanner"].exists, "Expected no error banner on showcase.md render")
+        XCTAssertFalse(app.groups["errorBanner"].exists, "Expected no error banner group on showcase.md render")
+    }
 }

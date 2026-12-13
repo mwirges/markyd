@@ -10,6 +10,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = true
         AppState.shared.refreshCLIStatus()
+
+        let args = ProcessInfo.processInfo.arguments
+        var launchOpenURLs: [URL] = []
+        var index = 1
+        while index < args.count {
+            if args[index] == "--open", index + 1 < args.count {
+                launchOpenURLs.append(URL(fileURLWithPath: args[index + 1]))
+                index += 2
+            } else {
+                index += 1
+            }
+        }
+        if !launchOpenURLs.isEmpty {
+            AppState.shared.handleOpenURLs(launchOpenURLs)
+        }
+
         if AppState.shared.windows.isEmpty {
             AppState.shared.openManagedWindow()
         } else if let activeWindow = AppState.shared.activeWindowSession?.hostWindow {

@@ -180,6 +180,20 @@ if [[ ! -f "$WEBBUNDLE_INDEX" ]]; then
     exit 1
 fi
 
+echo "==> Verifying Markyd and markyd-cli are distinct binaries (APFS collision guard)"
+APP_BIN="${APP_PATH}/Contents/MacOS/Markyd"
+CLI_BIN="${APP_PATH}/Contents/MacOS/markyd-cli"
+if [[ ! -f "$APP_BIN" || ! -f "$CLI_BIN" ]]; then
+    echo "ERROR: Missing expected executables ($APP_BIN or $CLI_BIN)" >&2
+    exit 1
+fi
+APP_INODE="$(stat -f %i "$APP_BIN")"
+CLI_INODE="$(stat -f %i "$CLI_BIN")"
+if [[ "$APP_INODE" == "$CLI_INODE" ]]; then
+    echo "ERROR: $APP_BIN and $CLI_BIN share inode $APP_INODE (case-insensitive overwrite)!" >&2
+    exit 1
+fi
+
 echo "==> Enforcing inside-out code signing & Hardened Runtime"
 sign_item() {
     local target="$1"
