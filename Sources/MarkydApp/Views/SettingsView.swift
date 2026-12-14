@@ -1,6 +1,7 @@
 import AppKit
 import MarkydCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Application Settings window with General, Appearance & Glass, Privacy & Rendering,
 /// and Command Line Tool tabs.
@@ -34,7 +35,7 @@ public struct SettingsView: View {
                     Label("Command Line", systemImage: "terminal")
                 }
         }
-        .frame(width: 520, height: 390)
+        .frame(width: 540, height: 470)
         .onAppear {
             appState.refreshCLIStatus()
         }
@@ -50,6 +51,35 @@ public struct SettingsView: View {
                 Text("Watches open files (including atomic editor saves) and preserves scroll position on reload.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                Toggle("Restore previous session & reading position on launch", isOn: optionBinding(\.restoreSessionOnLaunch))
+            }
+
+            Section("External Editor") {
+                HStack {
+                    TextField(
+                        "Default (or e.g. Cursor, Zed, com.microsoft.VSCode)",
+                        text: Binding(
+                            get: { appState.renderOptions.preferredEditorApp ?? "" },
+                            set: { newVal in
+                                let trimmed = newVal.trimmingCharacters(in: .whitespacesAndNewlines)
+                                appState.updateRenderOptions { $0.preferredEditorApp = trimmed.isEmpty ? nil : trimmed }
+                            }
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+
+                    Button("Choose…") {
+                        let panel = NSOpenPanel()
+                        panel.allowedContentTypes = [.application]
+                        panel.canChooseFiles = true
+                        panel.canChooseDirectories = false
+                        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                        if panel.runModal() == .OK, let url = panel.url {
+                            appState.updateRenderOptions { $0.preferredEditorApp = url.path }
+                        }
+                    }
+                }
             }
 
             Section("Recent Items") {
@@ -116,6 +146,65 @@ public struct SettingsView: View {
                         .frame(width: 46, alignment: .trailing)
                 }
             }
+
+            Section("Typography & Custom CSS") {
+                Picker("Body Font", selection: optionBinding(\.bodyFont)) {
+                    ForEach(BodyFontPreset.allCases, id: \.self) { preset in
+                        Text(preset.displayName).tag(preset)
+                    }
+                }
+
+                Picker("Code Font", selection: optionBinding(\.codeFont)) {
+                    ForEach(CodeFontPreset.allCases, id: \.self) { preset in
+                        Text(preset.displayName).tag(preset)
+                    }
+                }
+
+                Picker("Reading Width", selection: optionBinding(\.contentWidth)) {
+                    ForEach(ContentWidthPreset.allCases, id: \.self) { width in
+                        Text(width.displayName).tag(width)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                HStack {
+                    Text("Line Height")
+                    Spacer()
+                    Slider(value: optionBinding(\.lineHeight), in: 1.25...2.2, step: 0.04)
+                        .frame(width: 190)
+                    Text(String(format: "%.2f", appState.renderOptions.lineHeight))
+                        .font(.body.monospacedDigit())
+                        .frame(width: 46, alignment: .trailing)
+                }
+
+                HStack(spacing: 8) {
+                    Text("Custom CSS")
+                    Spacer()
+                    if let cssPath = appState.renderOptions.customCSSPath {
+                        Text(URL(fileURLWithPath: cssPath).lastPathComponent)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Clear") {
+                            appState.updateRenderOptions { $0.customCSSPath = nil }
+                        }
+                    } else {
+                        Text("None")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    Button("Choose…") {
+                        let panel = NSOpenPanel()
+                        panel.allowedContentTypes = [.css]
+                        panel.canChooseFiles = true
+                        panel.canChooseDirectories = false
+                        if panel.runModal() == .OK, let url = panel.url {
+                            appState.updateRenderOptions { $0.customCSSPath = url.path }
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .padding(8)
@@ -127,7 +216,7 @@ public struct SettingsView: View {
         Form {
             Section("Privacy") {
                 Toggle("Allow Remote HTTPS Images", isOn: optionBinding(\.allowRemoteImages))
-                Text("Off by default for 100% offline privacy. Local relative images always load securely via Markyd.")
+                Text("On by default so remote HTTPS images render out of the box. Turn off for strict 100% offline mode (local relative images always load securely via Markyd).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

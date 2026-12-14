@@ -24,6 +24,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !launchOpenURLs.isEmpty {
             AppState.shared.handleOpenURLs(launchOpenURLs)
+        } else if AppState.shared.renderOptions.restoreSessionOnLaunch {
+            _ = AppState.shared.restorePreviousSessionIfAvailable()
         }
 
         if AppState.shared.windows.isEmpty {
@@ -61,6 +63,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        AppState.shared.saveSessionNow()
         for session in AppState.shared.windows {
             session.cleanupAll()
         }

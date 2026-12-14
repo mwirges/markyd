@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import MarkydCore
+import UniformTypeIdentifiers
 
 @Observable
 @MainActor
@@ -11,6 +12,10 @@ public final class DocumentTabState: Identifiable {
     public var activeHeadingID: String?
     public var showUpdatedPulse: Bool = false
     public var waitSentinelPath: String?
+    public var history = NavigationHistory()
+    public var isShowingRawSource: Bool = false
+    public var annotations: [AnnotationAnchor] = []
+    public var selectedAnnotationID: UUID?
     public let webController: WebDocumentController
 
     private var fileWatcher: FileWatcher?
@@ -93,13 +98,27 @@ public final class WindowSessionState: Identifiable {
 
     public var isQuickFilePickerVisible: Bool = false
     public var isCommandPaletteVisible: Bool = false
+    public var isWorkspaceSearchVisible: Bool = false
     public var quickPickerDirectoryURL: URL?
+
+    public var isPresentationMode: Bool = false
+    public var presentationDeck: SlideDeckDescriptor?
+    public var currentSlideIndex: Int = 0
+    public var showSpeakerNotes: Bool = false
 
     public var isThemePopoverPresented: Bool = false
     public var errorMessage: String?
 
     public var isAnyOverlayVisible: Bool {
-        isFindBarVisible || isQuickFilePickerVisible || isCommandPaletteVisible
+        isFindBarVisible || isQuickFilePickerVisible || isCommandPaletteVisible || isWorkspaceSearchVisible || isPresentationMode
+    }
+
+    public var canNavigateBack: Bool {
+        activeTab?.history.canGoBack ?? false
+    }
+
+    public var canNavigateForward: Bool {
+        activeTab?.history.canGoForward ?? false
     }
 
     public var defaultQuickPickerDirectoryURL: URL {
@@ -178,7 +197,10 @@ public final class WindowSessionState: Identifiable {
         _ url: URL,
         overrideKind: DocumentKind? = nil,
         waitSentinelPath: String? = nil,
-        inNewTab: Bool = true
+        inNewTab: Bool = true,
+        initialFragment: String? = nil,
+        initialScrollLine: Int? = nil,
+        recordHistory: Bool = true
     ) {
         let standardized = url.standardizedFileURL
         do {
@@ -197,15 +219,41 @@ public final class WindowSessionState: Identifiable {
                     detectedKind: loaded.detectedKind,
                     overrideKind: overrideKind ?? existing.document.overrideKind
                 )
+                existing.isShowingRawSource = false
+                existing.annotations = appState.annotationRepository.load(for: standardized)
+                if recordHistory {
+                    existing.history.visit(NavigationLocation(url: standardized, fragment: initialFragment))
+                }
                 activeTabID = existing.id
-                renderTab(existing, preserveScroll: false)
+                let savedScrollY = (initialFragment == nil && initialScrollLine == nil)
+                    ? appState.readingPosition(for: standardized)
+                    : nil
+                renderTab(
+                    existing,
+                    preserveScroll: false,
+                    initialFragment: initialFragment,
+                    initialScrollLine: initialScrollLine,
+                    initialScrollY: savedScrollY
+                )
                 return
             }
 
             if !inNewTab, let current = activeTab {
-                replaceTab(current, with: loaded, waitSentinelPath: waitSentinelPath)
+                replaceTab(
+                    current,
+                    with: loaded,
+                    waitSentinelPath: waitSentinelPath,
+                    initialFragment: initialFragment,
+                    initialScrollLine: initialScrollLine,
+                    recordHistory: recordHistory
+                )
             } else {
-                appendAndActivateTab(loaded: loaded, waitSentinelPath: waitSentinelPath)
+                appendAndActivateTab(
+                    loaded: loaded,
+                    waitSentinelPath: waitSentinelPath,
+                    initialFragment: initialFragment,
+                    initialScrollLine: initialScrollLine
+                )
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -332,12 +380,21 @@ public final class WindowSessionState: Identifiable {
         }
     }
 
-    private func appendAndActivateTab(loaded: LoadedDocument, waitSentinelPath: String?) {
+    private func appendAndActivateTab(
+        loaded: LoadedDocument,
+        waitSentinelPath: String?,
+        initialFragment: String? = nil,
+        initialScrollLine: Int? = nil
+    ) {
         let tab = DocumentTabState(
             document: loaded,
             waitSentinelPath: waitSentinelPath,
             webEnvironment: appState.webEnvironment
         )
+        if case .file(let url) = loaded.source {
+            tab.history.reset(to: NavigationLocation(url: url, fragment: initialFragment))
+            tab.annotations = appState.annotationRepository.load(for: url)
+        }
         wireWebCallbacks(for: tab)
         appState.webEnvironment.schemeHandler.registerDocument(
             token: loaded.token,
@@ -352,10 +409,32 @@ public final class WindowSessionState: Identifiable {
             self.reloadTab(tab, preserveScroll: true, showPulse: true)
         }
 
-        renderTab(tab, preserveScroll: false)
+        let savedScrollY: Double? = {
+            guard initialFragment == nil && initialScrollLine == nil,
+                  case .file(let url) = loaded.source else {
+                return nil
+            }
+            return appState.readingPosition(for: url)
+        }()
+
+        renderTab(
+            tab,
+            preserveScroll: false,
+            initialFragment: initialFragment,
+            initialScrollLine: initialScrollLine,
+            initialScrollY: savedScrollY
+        )
+        appState.scheduleSessionSave()
     }
 
-    private func replaceTab(_ tab: DocumentTabState, with loaded: LoadedDocument, waitSentinelPath: String?) {
+    private func replaceTab(
+        _ tab: DocumentTabState,
+        with loaded: LoadedDocument,
+        waitSentinelPath: String?,
+        initialFragment: String? = nil,
+        initialScrollLine: Int? = nil,
+        recordHistory: Bool = true
+    ) {
         appState.webEnvironment.schemeHandler.unregisterDocument(token: tab.document.token)
         tab.stopWatching()
         tab.signalWaitIfNeeded(using: appState)
@@ -363,7 +442,17 @@ public final class WindowSessionState: Identifiable {
         tab.document = loaded
         tab.tocItems = []
         tab.activeHeadingID = nil
+        tab.isShowingRawSource = false
+        tab.selectedAnnotationID = nil
         tab.waitSentinelPath = waitSentinelPath
+        if case .file(let url) = loaded.source {
+            tab.annotations = appState.annotationRepository.load(for: url)
+            if recordHistory {
+                tab.history.visit(NavigationLocation(url: url, fragment: initialFragment))
+            }
+        } else {
+            tab.annotations = []
+        }
 
         appState.webEnvironment.schemeHandler.registerDocument(
             token: loaded.token,
@@ -375,7 +464,22 @@ public final class WindowSessionState: Identifiable {
             self.reloadTab(tab, preserveScroll: true, showPulse: true)
         }
 
-        renderTab(tab, preserveScroll: false)
+        let savedScrollY: Double? = {
+            guard initialFragment == nil && initialScrollLine == nil,
+                  case .file(let url) = loaded.source else {
+                return nil
+            }
+            return appState.readingPosition(for: url)
+        }()
+
+        renderTab(
+            tab,
+            preserveScroll: false,
+            initialFragment: initialFragment,
+            initialScrollLine: initialScrollLine,
+            initialScrollY: savedScrollY
+        )
+        appState.scheduleSessionSave()
     }
 
     private func wireWebCallbacks(for tab: DocumentTabState) {
@@ -419,6 +523,28 @@ public final class WindowSessionState: Identifiable {
             guard let self, let tab, self.activeTabID == tab.id else { return }
             self.focusActiveWebViewIfUnobstructed()
         }
+
+        tab.webController.onCreateAnnotation = { [weak self, weak tab] sourceLine, selectedText in
+            guard let self, let tab, case .file(let url) = tab.document.source else { return }
+            let anchor = AnnotationAnchor(sourceLine: sourceLine, selectedText: selectedText, note: "")
+            tab.annotations = self.appState.annotationRepository.add(anchor, for: url)
+            tab.selectedAnnotationID = anchor.id
+            tab.webController.applyAnnotations(tab.annotations)
+            self.sidebarMode = .annotations
+            self.isSidebarVisible = true
+        }
+
+        tab.webController.onAnnotationSelected = { [weak self, weak tab] id in
+            guard let self, let tab else { return }
+            tab.selectedAnnotationID = id
+            self.sidebarMode = .annotations
+            self.isSidebarVisible = true
+        }
+
+        tab.webController.onScrollPositionChanged = { [weak self, weak tab] scrollY in
+            guard let self, let tab else { return }
+            self.appState.recordReadingPosition(scrollY, for: tab.document.source)
+        }
     }
 
     private func handleWebLink(href: String, kind: WebLinkKind, newTab: Bool, from tab: DocumentTabState) {
@@ -430,27 +556,44 @@ public final class WindowSessionState: Identifiable {
 
         case .localDocument:
             let baseDir = tab.document.source.baseDirectoryURL ?? workspaceRoot?.url
+            let fragment = DefaultWorkspaceWikilinkResolver.extractFragment(from: href)
             let pathWithoutFragment = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? href
+            if pathWithoutFragment.isEmpty, let fragment {
+                if case .file(let currentURL) = tab.document.source {
+                    tab.history.visit(NavigationLocation(url: currentURL, fragment: fragment))
+                }
+                tab.webController.scrollToHeading(id: fragment)
+                return
+            }
             if let resolved = LocalAssetSchemeHandler.resolveLocalPath(pathWithoutFragment, baseDirectory: baseDir),
                FileManager.default.fileExists(atPath: resolved.path) {
-                openFileURL(resolved, inNewTab: newTab)
+                openFileURL(resolved, inNewTab: newTab, initialFragment: fragment)
             } else if let resolved = wikilinkResolver.resolve(
                 target: href,
                 relativeTo: tab.document.source.fileURL,
                 workspaceRoot: workspaceRoot?.url
             ) {
-                openFileURL(resolved, inNewTab: newTab)
+                openFileURL(resolved, inNewTab: newTab, initialFragment: fragment)
             } else {
                 errorMessage = "Could not locate linked document: \(href)"
             }
 
         case .wikilink:
+            let fragment = DefaultWorkspaceWikilinkResolver.extractFragment(from: href)
             if let resolved = wikilinkResolver.resolve(
                 target: href,
                 relativeTo: tab.document.source.fileURL,
                 workspaceRoot: workspaceRoot?.url
             ) {
-                openFileURL(resolved, inNewTab: newTab)
+                if !newTab,
+                   case .file(let currentURL) = tab.document.source,
+                   currentURL.standardizedFileURL == resolved.standardizedFileURL,
+                   let fragment {
+                    tab.history.visit(NavigationLocation(url: resolved, fragment: fragment))
+                    tab.webController.scrollToHeading(id: fragment)
+                } else {
+                    openFileURL(resolved, inNewTab: newTab, initialFragment: fragment)
+                }
             } else {
                 errorMessage = "Could not resolve wikilink: \(href)"
             }
@@ -478,13 +621,333 @@ public final class WindowSessionState: Identifiable {
         }
     }
 
-    public func renderTab(_ tab: DocumentTabState, preserveScroll: Bool) {
+    public func renderTab(
+        _ tab: DocumentTabState,
+        preserveScroll: Bool,
+        initialFragment: String? = nil,
+        initialScrollLine: Int? = nil,
+        initialScrollY: Double? = nil
+    ) {
+        let renderDocument: LoadedDocument
+        if tab.document.effectiveKind == .markdown || tab.document.effectiveKind == .multiMarkdown {
+            let expanded = DocumentTransclusionResolver.expand(
+                content: tab.document.content,
+                documentURL: tab.document.source.fileURL,
+                workspaceRoot: workspaceRoot?.url,
+                wikilinkResolver: wikilinkResolver
+            )
+            renderDocument = LoadedDocument(
+                token: tab.document.token,
+                source: tab.document.source,
+                content: expanded,
+                detectedKind: tab.document.detectedKind,
+                overrideKind: tab.document.overrideKind
+            )
+        } else {
+            renderDocument = tab.document
+        }
+
         tab.webController.render(
-            document: tab.document,
+            document: renderDocument,
             options: appState.renderOptions,
             resolvedAppearance: appState.resolvedWebAppearance,
-            preserveScroll: preserveScroll
+            preserveScroll: preserveScroll,
+            initialFragment: initialFragment,
+            initialScrollLine: initialScrollLine,
+            initialScrollY: initialScrollY,
+            presentationMode: false,
+            annotations: tab.annotations
         )
+    }
+
+    // MARK: - Copy Actions
+
+    public func copyMarkdownSource() {
+        guard let activeTab else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(activeTab.document.content, forType: .string)
+    }
+
+    public func copyRenderedRichText() {
+        guard let activeTab else { return }
+        let docTitle = activeTab.document.source.displayTitle
+        Task { @MainActor [weak self] in
+            guard let payload = await activeTab.webController.requestExportPayload() else {
+                self?.errorMessage = "Could not capture rendered document content."
+                return
+            }
+            let wrappedHTML = """
+            <!DOCTYPE html>
+            <html><head><meta charset="utf-8"><title>\(docTitle)</title></head>
+            <body>\(payload.html)</body></html>
+            """
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(payload.plainText, forType: .string)
+            if let htmlData = wrappedHTML.data(using: .utf8) {
+                pasteboard.setData(htmlData, forType: .html)
+                if let attr = try? NSAttributedString(
+                    data: htmlData,
+                    options: [
+                        .documentType: NSAttributedString.DocumentType.html,
+                        .characterEncoding: String.Encoding.utf8.rawValue
+                    ],
+                    documentAttributes: nil
+                ),
+                   let rtfData = try? attr.data(
+                    from: NSRange(location: 0, length: attr.length),
+                    documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
+                   ) {
+                    pasteboard.setData(rtfData, forType: .rtf)
+                }
+            }
+        }
+    }
+
+    // MARK: - Presentation Mode
+
+    public func togglePresentationMode() {
+        if isPresentationMode {
+            exitPresentationMode()
+        } else {
+            enterPresentationMode()
+        }
+    }
+
+    public func enterPresentationMode() {
+        guard let activeTab else { return }
+        let deck = SlideDeckParser.parseSlides(from: activeTab.document.content)
+        guard !deck.slides.isEmpty else {
+            errorMessage = "No slides found in this document."
+            return
+        }
+        dismissAllOverlays()
+        presentationDeck = deck
+        currentSlideIndex = 0
+        showSpeakerNotes = false
+        isPresentationMode = true
+    }
+
+    public func exitPresentationMode() {
+        isPresentationMode = false
+        presentationDeck = nil
+        currentSlideIndex = 0
+        showSpeakerNotes = false
+        focusActiveWebViewIfUnobstructed()
+    }
+
+    public func nextSlide() {
+        guard let deck = presentationDeck, currentSlideIndex + 1 < deck.slides.count else { return }
+        currentSlideIndex += 1
+    }
+
+    public func previousSlide() {
+        guard currentSlideIndex > 0 else { return }
+        currentSlideIndex -= 1
+    }
+
+    // MARK: - Annotations
+
+    public func selectAnnotation(_ anchor: AnnotationAnchor) {
+        guard let tab = activeTab else { return }
+        tab.selectedAnnotationID = anchor.id
+        if tab.isShowingRawSource {
+            tab.isShowingRawSource = false
+        }
+        tab.webController.scrollToSourceLine(anchor.sourceLine)
+    }
+
+    public func updateAnnotationNote(id: UUID, note: String) {
+        guard let tab = activeTab, case .file(let url) = tab.document.source else { return }
+        tab.annotations = appState.annotationRepository.updateNote(id: id, note: note, for: url)
+        tab.webController.applyAnnotations(tab.annotations)
+    }
+
+    public func deleteAnnotation(id: UUID) {
+        guard let tab = activeTab, case .file(let url) = tab.document.source else { return }
+        tab.annotations = appState.annotationRepository.remove(id: id, for: url)
+        if tab.selectedAnnotationID == id {
+            tab.selectedAnnotationID = nil
+        }
+        tab.webController.applyAnnotations(tab.annotations)
+    }
+
+    public func navigateBack() {
+        guard let tab = activeTab, let destination = tab.history.goBack() else { return }
+        tab.isShowingRawSource = false
+        if case .file(let currentURL) = tab.document.source,
+           currentURL.standardizedFileURL == destination.url.standardizedFileURL {
+            if let fragment = destination.fragment {
+                tab.webController.scrollToHeading(id: fragment)
+            } else {
+                tab.webController.scrollToEdge("top")
+            }
+            return
+        }
+        openFileURL(
+            destination.url,
+            inNewTab: false,
+            initialFragment: destination.fragment,
+            recordHistory: false
+        )
+    }
+
+    public func navigateForward() {
+        guard let tab = activeTab, let destination = tab.history.goForward() else { return }
+        tab.isShowingRawSource = false
+        if case .file(let currentURL) = tab.document.source,
+           currentURL.standardizedFileURL == destination.url.standardizedFileURL {
+            if let fragment = destination.fragment {
+                tab.webController.scrollToHeading(id: fragment)
+            } else {
+                tab.webController.scrollToEdge("top")
+            }
+            return
+        }
+        openFileURL(
+            destination.url,
+            inNewTab: false,
+            initialFragment: destination.fragment,
+            recordHistory: false
+        )
+    }
+
+    public func toggleRawSourceForActiveTab() {
+        activeTab?.isShowingRawSource.toggle()
+    }
+
+    public func openActiveDocumentInExternalEditor() {
+        guard let activeTab else { return }
+        let fileURL = activeTab.document.source.fileURL
+
+        if let preferred = appState.renderOptions.preferredEditorApp?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !preferred.isEmpty {
+            let appURL = URL(fileURLWithPath: preferred)
+            if FileManager.default.fileExists(atPath: appURL.path) {
+                NSWorkspace.shared.open(
+                    [fileURL],
+                    withApplicationAt: appURL,
+                    configuration: NSWorkspace.OpenConfiguration()
+                )
+                return
+            }
+            if let resolvedApp = NSWorkspace.shared.urlForApplication(withBundleIdentifier: preferred) {
+                NSWorkspace.shared.open(
+                    [fileURL],
+                    withApplicationAt: resolvedApp,
+                    configuration: NSWorkspace.OpenConfiguration()
+                )
+                return
+            }
+        }
+
+        let env = ProcessInfo.processInfo.environment
+        for key in ["VISUAL", "EDITOR"] {
+            if let editorCmd = env[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !editorCmd.isEmpty {
+                let parts = editorCmd.split(separator: " ").map(String.init)
+                if let exe = parts.first {
+                    let candidateApp = NSWorkspace.shared.fullPath(forApplication: exe)
+                    if let candidateApp {
+                        NSWorkspace.shared.open(
+                            [fileURL],
+                            withApplicationAt: URL(fileURLWithPath: candidateApp),
+                            configuration: NSWorkspace.OpenConfiguration()
+                        )
+                        return
+                    }
+                    let proc = Process()
+                    proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                    proc.arguments = parts + [fileURL.path]
+                    if (try? proc.run()) != nil {
+                        return
+                    }
+                }
+            }
+        }
+
+        let selfBundleID = Bundle.main.bundleIdentifier
+        if let defaultApp = NSWorkspace.shared.urlForApplication(toOpen: fileURL),
+           Bundle(url: defaultApp)?.bundleIdentifier != selfBundleID {
+            NSWorkspace.shared.open(
+                [fileURL],
+                withApplicationAt: defaultApp,
+                configuration: NSWorkspace.OpenConfiguration()
+            )
+            return
+        }
+
+        if let textEditURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") {
+            NSWorkspace.shared.open(
+                [fileURL],
+                withApplicationAt: textEditURL,
+                configuration: NSWorkspace.OpenConfiguration()
+            )
+            return
+        }
+
+        errorMessage = "No external editor could be located for \(fileURL.lastPathComponent)."
+    }
+
+    public func printActiveDocument() {
+        guard let activeTab else { return }
+        if activeTab.isShowingRawSource {
+            activeTab.isShowingRawSource = false
+        }
+        activeTab.webController.presentPrintPanel(on: hostWindow)
+    }
+
+    public func exportActiveDocument(format: ExportFormat) {
+        guard let activeTab else { return }
+        if activeTab.isShowingRawSource {
+            activeTab.isShowingRawSource = false
+        }
+
+        let baseName = activeTab.document.source.fileURL
+            .deletingPathExtension()
+            .lastPathComponent
+        let cleanBase = baseName.isEmpty ? "Document" : baseName
+
+        let panel = NSSavePanel()
+        panel.canCreateDirectories = true
+        switch format {
+        case .pdf:
+            panel.allowedContentTypes = [.pdf]
+            panel.nameFieldStringValue = "\(cleanBase).pdf"
+            panel.title = "Export as PDF"
+        case .standaloneHTML:
+            panel.allowedContentTypes = [.html]
+            panel.nameFieldStringValue = "\(cleanBase).html"
+            panel.title = "Export as Standalone HTML"
+        case .mermaidSVG:
+            panel.allowedContentTypes = [.svg]
+            panel.nameFieldStringValue = "\(cleanBase).svg"
+            panel.title = "Export Mermaid SVG"
+        }
+
+        guard panel.runModal() == .OK, let destinationURL = panel.url else { return }
+
+        let exporter = MarkydDocumentExporter(
+            webController: activeTab.webController,
+            themeId: appState.renderOptions.themeId,
+            appearance: appState.resolvedWebAppearance,
+            customCSS: UserCSSSanitizer.loadSanitizedCSS(from: appState.renderOptions.customCSSPath)
+        )
+        let document = activeTab.document
+
+        Task { @MainActor [weak self] in
+            do {
+                try await exporter.export(
+                    document: document,
+                    renderedHTML: "",
+                    format: format,
+                    to: destinationURL
+                )
+            } catch {
+                self?.errorMessage = error.localizedDescription
+            }
+        }
     }
 
     public func toggleMermaidModeForActiveTab() {
@@ -561,6 +1024,7 @@ public final class WindowSessionState: Identifiable {
             hideFindBar()
         }
         isCommandPaletteVisible = false
+        isWorkspaceSearchVisible = false
         isThemePopoverPresented = false
         quickPickerDirectoryURL = defaultQuickPickerDirectoryURL
         isQuickFilePickerVisible = true
@@ -571,8 +1035,19 @@ public final class WindowSessionState: Identifiable {
             hideFindBar()
         }
         isQuickFilePickerVisible = false
+        isWorkspaceSearchVisible = false
         isThemePopoverPresented = false
         isCommandPaletteVisible = true
+    }
+
+    public func showWorkspaceSearch() {
+        if isFindBarVisible {
+            hideFindBar()
+        }
+        isQuickFilePickerVisible = false
+        isCommandPaletteVisible = false
+        isThemePopoverPresented = false
+        isWorkspaceSearchVisible = true
     }
 
     public func dismissAllOverlays() {
@@ -581,6 +1056,7 @@ public final class WindowSessionState: Identifiable {
         }
         isQuickFilePickerVisible = false
         isCommandPaletteVisible = false
+        isWorkspaceSearchVisible = false
         focusActiveWebViewIfUnobstructed()
     }
 

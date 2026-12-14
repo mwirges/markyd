@@ -59,6 +59,8 @@ public struct GlassWindowRoot: View {
                         activeHeadingID: session.activeTab?.activeHeadingID,
                         workspaceRoot: session.workspaceRoot,
                         activeFileURL: session.activeTab?.document.source.fileURL,
+                        annotations: session.activeTab?.annotations ?? [],
+                        selectedAnnotationID: session.activeTab?.selectedAnnotationID,
                         onSelectHeading: { headingID in
                             session.scrollToHeading(headingID)
                         },
@@ -70,6 +72,15 @@ public struct GlassWindowRoot: View {
                         },
                         onRefreshFolder: {
                             session.refreshWorkspace()
+                        },
+                        onSelectAnnotation: { anchor in
+                            session.selectAnnotation(anchor)
+                        },
+                        onUpdateAnnotationNote: { id, note in
+                            session.updateAnnotationNote(id: id, note: note)
+                        },
+                        onDeleteAnnotation: { id in
+                            session.deleteAnnotation(id: id)
                         }
                     )
                     .transition(.move(edge: .leading).combined(with: .opacity))
@@ -106,9 +117,48 @@ public struct GlassWindowRoot: View {
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             }
+
+            if session.isWorkspaceSearchVisible {
+                WorkspaceSearchOverlay(
+                    rootURL: session.workspaceRoot?.url ?? session.defaultQuickPickerDirectoryURL,
+                    onSelectMatch: { match, newTab in
+                        session.dismissAllOverlays()
+                        session.openFileURL(
+                            match.fileURL,
+                            inNewTab: newTab,
+                            initialScrollLine: match.lineNumber
+                        )
+                    },
+                    onDismiss: {
+                        session.dismissAllOverlays()
+                    }
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+            }
+
+            if session.isPresentationMode,
+               let deck = session.presentationDeck,
+               let activeTab = session.activeTab {
+                PresentationStageView(
+                    deck: deck,
+                    currentIndex: session.currentSlideIndex,
+                    showSpeakerNotes: session.showSpeakerNotes,
+                    sourceURL: activeTab.document.source.fileURL,
+                    renderOptions: appState.renderOptions,
+                    resolvedAppearance: appState.resolvedWebAppearance,
+                    webEnvironment: appState.webEnvironment,
+                    onNext: { session.nextSlide() },
+                    onPrevious: { session.previousSlide() },
+                    onToggleNotes: { session.showSpeakerNotes.toggle() },
+                    onExit: { session.exitPresentationMode() }
+                )
+                .transition(.opacity)
+            }
         }
         .animation(.snappy(duration: 0.16), value: session.isQuickFilePickerVisible)
         .animation(.snappy(duration: 0.16), value: session.isCommandPaletteVisible)
+        .animation(.snappy(duration: 0.16), value: session.isWorkspaceSearchVisible)
+        .animation(.snappy(duration: 0.18), value: session.isPresentationMode)
         .frame(minWidth: 760, minHeight: 540)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop(providers:))
         .onChange(of: controlActiveState) { _, newState in
@@ -136,9 +186,26 @@ public struct GlassWindowRoot: View {
     private var mainViewport: some View {
         ZStack(alignment: .top) {
             if let activeTab = session.activeTab {
-                MarkdownWebView(controller: activeTab.webController)
-                    .padding(.top, session.tabs.count > 1 ? 84 : 52)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    MarkdownWebView(controller: activeTab.webController)
+                        .opacity(activeTab.isShowingRawSource ? 0 : 1)
+                        .allowsHitTesting(!activeTab.isShowingRawSource)
+
+                    if activeTab.isShowingRawSource {
+                        RawSourceView(
+                            document: activeTab.document,
+                            onOpenExternalEditor: {
+                                session.openActiveDocumentInExternalEditor()
+                            },
+                            onCloseRawSource: {
+                                activeTab.isShowingRawSource = false
+                            }
+                        )
+                        .padding(.top, 8)
+                    }
+                }
+                .padding(.top, session.tabs.count > 1 ? 84 : 52)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 WelcomeGlassView(
                     recentURLs: appState.recentURLs,
@@ -237,6 +304,35 @@ public struct GlassWindowRoot: View {
                 .frame(height: 14)
 
             Button {
+                session.navigateBack()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .frame(width: 24, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!session.canNavigateBack)
+            .help("Back (⌘[)")
+            .accessibilityIdentifier("toolbarBackButton")
+
+            Button {
+                session.navigateForward()
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .frame(width: 24, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!session.canNavigateForward)
+            .help("Forward (⌘])")
+            .accessibilityIdentifier("toolbarForwardButton")
+
+            Divider()
+                .frame(height: 14)
+
+            Button {
                 appState.presentOpenFilePanel(in: session)
             } label: {
                 Image(systemName: "plus")
@@ -276,9 +372,7 @@ public struct GlassWindowRoot: View {
 
     private func documentBreadcrumbPill(for tab: DocumentTabState) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: tab.document.effectiveKind == .mermaid
-                  ? "point.3.connected.trianglepath.dotted"
-                  : "doc.text")
+            Image(systemName: symbolName(for: tab.document.effectiveKind))
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.secondary)
 
@@ -342,7 +436,48 @@ public struct GlassWindowRoot: View {
 
     private var rightToolbarPill: some View {
         HStack(spacing: 4) {
-            if session.activeTab != nil {
+            if let activeTab = session.activeTab {
+                Button {
+                    session.togglePresentationMode()
+                } label: {
+                    Image(systemName: session.isPresentationMode ? "play.rectangle.fill" : "play.rectangle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(session.isPresentationMode ? Color.accentColor : .primary)
+                        .frame(width: 28, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Presentation Mode (⌥⌘P)")
+                .accessibilityIdentifier("toolbarPresentationButton")
+
+                Button {
+                    session.toggleRawSourceForActiveTab()
+                } label: {
+                    Image(systemName: activeTab.isShowingRawSource ? "eye" : "chevron.left.forwardslash.chevron.right")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(activeTab.isShowingRawSource ? Color.accentColor : .primary)
+                        .frame(width: 28, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(activeTab.isShowingRawSource ? "Show Rendered View (⌥⌘U)" : "Show Raw Source (⌥⌘U)")
+                .accessibilityIdentifier("toolbarRawSourceButton")
+
+                Button {
+                    session.openActiveDocumentInExternalEditor()
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 28, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open in External Editor (⌥⌘E)")
+                .accessibilityIdentifier("toolbarExternalEditorButton")
+
+                Divider()
+                    .frame(height: 14)
+
                 Button {
                     session.isFindBarVisible ? session.hideFindBar() : session.showFindBar()
                 } label: {
@@ -405,9 +540,7 @@ public struct GlassWindowRoot: View {
                             session.selectTab(tab.id)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: tab.document.effectiveKind == .mermaid
-                                      ? "point.3.connected.trianglepath.dotted"
-                                      : "doc.text")
+                                Image(systemName: symbolName(for: tab.document.effectiveKind))
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(isSelected ? Color.accentColor : .secondary)
 
@@ -484,6 +617,17 @@ public struct GlassWindowRoot: View {
     }
 
     // MARK: - Helpers
+
+    private func symbolName(for kind: DocumentKind) -> String {
+        switch kind {
+        case .mermaid:
+            return "point.3.connected.trianglepath.dotted"
+        case .tabular:
+            return "tablecells"
+        case .markdown, .multiMarkdown:
+            return "doc.text"
+        }
+    }
 
     private func parentFolderLabel(for source: DocumentSource) -> String? {
         guard case .file(let url) = source else { return nil }

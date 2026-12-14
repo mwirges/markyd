@@ -6,7 +6,7 @@ import MarkydCore
 private func printUsage() {
     let themes = ThemePreset.all.map(\.id).joined(separator: ", ")
     let text = """
-    markyd - Open Markdown, Mermaid, and MultiMarkdown files in Markyd
+    markyd - Open Markdown, Mermaid, MultiMarkdown, and CSV/TSV files in Markyd
 
     USAGE:
       markyd [options] [path...]
@@ -18,7 +18,7 @@ private func printUsage() {
 
     OPTIONS:
       -t, --theme <id>     Theme preset (\(themes))
-      -m, --mode <mode>    Override render mode (markdown, mermaid, multimarkdown)
+      -m, --mode <mode>    Override render mode (markdown, mermaid, multimarkdown, tabular)
       -n, --new-window     Open in a new Markyd window
       -w, --wait           Wait until the opened tab/window is closed
           --install [dest] Install symlink to ~/.local/bin/markyd (or custom path)

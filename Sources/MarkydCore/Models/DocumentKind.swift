@@ -4,6 +4,7 @@ public enum DocumentKind: String, Codable, Sendable, CaseIterable {
     case markdown
     case mermaid
     case multiMarkdown
+    case tabular
 
     public var displayName: String {
         switch self {
@@ -13,11 +14,17 @@ public enum DocumentKind: String, Codable, Sendable, CaseIterable {
             return "Mermaid"
         case .multiMarkdown:
             return "MultiMarkdown"
+        case .tabular:
+            return "CSV / TSV"
         }
     }
 
     public static let markdownExtensions: Set<String> = [
         "md", "markdown", "mdown", "mkd", "mkdn", "mdtxt", "mdtext"
+    ]
+
+    public static let tabularExtensions: Set<String> = [
+        "csv", "tsv"
     ]
 
     public static let mermaidHeaders: Set<String> = [
@@ -56,6 +63,10 @@ public enum DocumentKind: String, Codable, Sendable, CaseIterable {
 
         if markdownExtensions.contains(ext) {
             return .markdown
+        }
+
+        if tabularExtensions.contains(ext) {
+            return .tabular
         }
 
         if ext == "mmd" {

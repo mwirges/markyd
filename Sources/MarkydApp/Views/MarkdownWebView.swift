@@ -34,16 +34,34 @@ public final class WebEnvironment {
     }
 }
 
+public struct WebExportPayload: Sendable {
+    public let html: String
+    public let plainText: String
+    public let svgs: [String]
+}
+
 /// Per-tab WebKit bridge controller managing a transparent WKWebView and `window.MarkydBridge` calls.
 @MainActor
 public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private static let logger = Logger(subsystem: "com.bitwarehouse.markyd", category: "WebView")
+
+    private struct AnnotationPayload: Encodable {
+        let id: String
+        let sourceLine: Int
+        let selectedText: String
+        let note: String
+    }
 
     private struct PendingRender {
         let document: LoadedDocument
         let options: RenderOptions
         let resolvedAppearance: String
         let preserveScroll: Bool
+        let initialFragment: String?
+        let initialScrollLine: Int?
+        let initialScrollY: Double?
+        let presentationMode: Bool
+        let annotations: [AnnotationAnchor]
     }
 
     private struct RenderPayload: Encodable {
@@ -54,11 +72,21 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
         let resolvedAppearance: String
         let glassOpacity: Double
         let fontScale: Double
+        let bodyFontStack: String
+        let codeFontStack: String
+        let contentMaxWidth: String
+        let lineHeight: Double
+        let customCSS: String?
+        let presentationMode: Bool
+        let annotations: [AnnotationPayload]
         let allowRemoteImages: Bool
         let enableMath: Bool
         let enableCallouts: Bool
         let enableFrontmatterCard: Bool
         let preserveScroll: Bool
+        let initialFragment: String?
+        let initialScrollLine: Int?
+        let initialScrollY: Double?
     }
 
     private struct ThemePayload: Encodable {
@@ -66,6 +94,11 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
         let resolvedAppearance: String
         let glassOpacity: Double
         let fontScale: Double
+        let bodyFontStack: String
+        let codeFontStack: String
+        let contentMaxWidth: String
+        let lineHeight: Double
+        let customCSS: String?
     }
 
     public let webView: WKWebView
@@ -77,10 +110,14 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
     public var onRenderError: ((String) -> Void)?
     public var onOpenFind: (() -> Void)?
     public var onDidDispatchRender: (() -> Void)?
+    public var onCreateAnnotation: ((_ sourceLine: Int, _ selectedText: String) -> Void)?
+    public var onAnnotationSelected: ((UUID) -> Void)?
+    public var onScrollPositionChanged: ((Double) -> Void)?
 
     private var isReady = false
     private var pendingRender: PendingRender?
     private weak var userContentController: WKUserContentController?
+    private var exportContinuations: [String: CheckedContinuation<WebExportPayload?, Never>] = [:]
 
     public init(environment: WebEnvironment) {
         let config = environment.makeWebViewConfiguration()
@@ -103,6 +140,10 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
     }
 
     public func teardown() {
+        for (_, continuation) in exportContinuations {
+            continuation.resume(returning: nil)
+        }
+        exportContinuations.removeAll()
         userContentController?.removeScriptMessageHandler(forName: "markyd")
         webView.navigationDelegate = nil
     }
@@ -113,13 +154,23 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
         document: LoadedDocument,
         options: RenderOptions,
         resolvedAppearance: String,
-        preserveScroll: Bool
+        preserveScroll: Bool,
+        initialFragment: String? = nil,
+        initialScrollLine: Int? = nil,
+        initialScrollY: Double? = nil,
+        presentationMode: Bool = false,
+        annotations: [AnnotationAnchor] = []
     ) {
         let request = PendingRender(
             document: document,
             options: options,
             resolvedAppearance: resolvedAppearance,
-            preserveScroll: preserveScroll
+            preserveScroll: preserveScroll,
+            initialFragment: initialFragment,
+            initialScrollLine: initialScrollLine,
+            initialScrollY: initialScrollY,
+            presentationMode: presentationMode,
+            annotations: annotations
         )
 
         guard isReady else {
@@ -138,24 +189,99 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
                     document: existing.document,
                     options: options,
                     resolvedAppearance: resolvedAppearance,
-                    preserveScroll: existing.preserveScroll
+                    preserveScroll: existing.preserveScroll,
+                    initialFragment: existing.initialFragment,
+                    initialScrollLine: existing.initialScrollLine,
+                    initialScrollY: existing.initialScrollY,
+                    presentationMode: existing.presentationMode,
+                    annotations: existing.annotations
                 )
             }
             return
         }
 
+        let sanitizedCSS = UserCSSSanitizer.loadSanitizedCSS(from: options.customCSSPath) ?? ""
         let payload = ThemePayload(
             themeId: options.themeId,
             resolvedAppearance: resolvedAppearance,
             glassOpacity: options.glassIntensity.cssOpacity,
-            fontScale: options.fontScale
+            fontScale: options.fontScale,
+            bodyFontStack: options.bodyFont.cssStack,
+            codeFontStack: options.codeFont.cssStack,
+            contentMaxWidth: options.contentWidth.cssMaxWidth,
+            lineHeight: options.lineHeight,
+            customCSS: sanitizedCSS
         )
         evaluateBridgeCall(function: "applyTheme", encodableArgument: payload)
+    }
+
+    public func applyAnnotations(_ annotations: [AnnotationAnchor]) {
+        guard isReady else { return }
+        let payload = annotations.map {
+            AnnotationPayload(
+                id: $0.id.uuidString,
+                sourceLine: $0.sourceLine,
+                selectedText: $0.selectedText,
+                note: $0.note
+            )
+        }
+        evaluateBridgeCall(function: "applyAnnotations", encodableArgument: payload)
     }
 
     public func scrollToHeading(id: String) {
         guard isReady, let encodedID = encodeJSONString(id) else { return }
         webView.evaluateJavaScript("void(window.MarkydBridge?.scrollToHeading(\(encodedID))); true;", completionHandler: nil)
+    }
+
+    public func scrollToSourceLine(_ line: Int) {
+        guard isReady, line > 0 else { return }
+        webView.evaluateJavaScript("void(window.MarkydBridge?.scrollToSourceLine(\(line))); true;", completionHandler: nil)
+    }
+
+    public func requestExportPayload() async -> WebExportPayload? {
+        guard isReady else { return nil }
+        let requestID = UUID().uuidString
+        guard let encodedID = encodeJSONString(requestID) else { return nil }
+
+        return await withCheckedContinuation { continuation in
+            exportContinuations[requestID] = continuation
+            webView.evaluateJavaScript(
+                "void(window.MarkydBridge?.requestExportPayload(\(encodedID))); true;"
+            ) { [weak self] _, error in
+                if error != nil {
+                    Task { @MainActor in
+                        if let cont = self?.exportContinuations.removeValue(forKey: requestID) {
+                            cont.resume(returning: nil)
+                        }
+                    }
+                }
+            }
+
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                if let cont = self?.exportContinuations.removeValue(forKey: requestID) {
+                    cont.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    public func exportPDFData() async throws -> Data {
+        let config = WKPDFConfiguration()
+        return try await webView.pdf(configuration: config)
+    }
+
+    public func presentPrintPanel(on window: NSWindow?) {
+        let printInfo = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo()
+        printInfo.isHorizontallyCentered = true
+        let operation = webView.printOperation(with: printInfo)
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        if let window {
+            operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+        } else {
+            operation.run()
+        }
     }
 
     public func findInPage(query: String, forward: Bool) {
@@ -202,6 +328,15 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
     // MARK: - Private JS Dispatch
 
     private func dispatchRender(_ request: PendingRender) {
+        let sanitizedCSS = UserCSSSanitizer.loadSanitizedCSS(from: request.options.customCSSPath) ?? ""
+        let annotationPayloads = request.annotations.map {
+            AnnotationPayload(
+                id: $0.id.uuidString,
+                sourceLine: $0.sourceLine,
+                selectedText: $0.selectedText,
+                note: $0.note
+            )
+        }
         let payload = RenderPayload(
             docToken: request.document.token,
             content: request.document.content,
@@ -210,11 +345,21 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
             resolvedAppearance: request.resolvedAppearance,
             glassOpacity: request.options.glassIntensity.cssOpacity,
             fontScale: request.options.fontScale,
+            bodyFontStack: request.options.bodyFont.cssStack,
+            codeFontStack: request.options.codeFont.cssStack,
+            contentMaxWidth: request.options.contentWidth.cssMaxWidth,
+            lineHeight: request.options.lineHeight,
+            customCSS: sanitizedCSS,
+            presentationMode: request.presentationMode,
+            annotations: annotationPayloads,
             allowRemoteImages: request.options.allowRemoteImages,
             enableMath: request.options.enableMath,
             enableCallouts: request.options.enableCallouts,
             enableFrontmatterCard: request.options.enableFrontmatterCard,
-            preserveScroll: request.preserveScroll
+            preserveScroll: request.preserveScroll,
+            initialFragment: request.initialFragment,
+            initialScrollLine: request.initialScrollLine,
+            initialScrollY: request.initialScrollY
         )
         evaluateBridgeCall(function: "renderDocument", encodableArgument: payload)
     }
@@ -339,6 +484,34 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
 
         case "openFind":
             onOpenFind?()
+
+        case "exportPayload":
+            guard let requestID = body["requestId"] as? String,
+                  let cont = exportContinuations.removeValue(forKey: requestID) else {
+                return
+            }
+            let html = body["html"] as? String ?? ""
+            let plainText = body["plainText"] as? String ?? ""
+            let svgs = body["svgs"] as? [String] ?? []
+            cont.resume(returning: WebExportPayload(html: html, plainText: plainText, svgs: svgs))
+
+        case "createAnnotation":
+            let sourceLine = body["sourceLine"] as? Int ?? 1
+            let selectedText = body["selectedText"] as? String ?? ""
+            if !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                onCreateAnnotation?(sourceLine, selectedText)
+            }
+
+        case "annotationSelected":
+            if let rawID = body["id"] as? String,
+               let uuid = UUID(uuidString: rawID) {
+                onAnnotationSelected?(uuid)
+            }
+
+        case "scrollPositionChanged":
+            if let scrollY = body["scrollY"] as? Double {
+                onScrollPositionChanged?(scrollY)
+            }
 
         default:
             break

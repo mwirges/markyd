@@ -117,7 +117,7 @@ public enum CLIProtocol {
                     return .error("Missing value for \(arg)")
                 }
                 guard let parsedMode = parseDocumentMode(args[nextIndex]) else {
-                    return .error("Invalid mode '\(args[nextIndex])'. Expected markdown, mermaid, or multimarkdown.")
+                    return .error("Invalid mode '\(args[nextIndex])'. Expected markdown, mermaid, multimarkdown, or tabular.")
                 }
                 mode = parsedMode
                 index += 2
@@ -132,7 +132,7 @@ public enum CLIProtocol {
                 } else if arg.hasPrefix("--mode=") {
                     let value = String(arg.dropFirst("--mode=".count))
                     guard let parsedMode = parseDocumentMode(value) else {
-                        return .error("Invalid mode '\(value)'. Expected markdown, mermaid, or multimarkdown.")
+                        return .error("Invalid mode '\(value)'. Expected markdown, mermaid, multimarkdown, or tabular.")
                     }
                     mode = parsedMode
                     index += 1
@@ -240,6 +240,8 @@ public enum CLIProtocol {
             return .mermaid
         case "multimarkdown", "multi-markdown":
             return .multiMarkdown
+        case "csv", "tsv", "tabular":
+            return .tabular
         default:
             return nil
         }

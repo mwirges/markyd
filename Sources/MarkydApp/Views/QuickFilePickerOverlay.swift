@@ -464,9 +464,14 @@ public struct QuickFilePickerOverlay: View {
         if entry.isDirectory {
             return "folder.fill"
         }
-        return entry.documentKind == .mermaid
-            ? "point.3.connected.trianglepath.dotted"
-            : "doc.text"
+        switch entry.documentKind {
+        case .mermaid:
+            return "point.3.connected.trianglepath.dotted"
+        case .tabular:
+            return "tablecells"
+        case .markdown, .multiMarkdown, .none:
+            return "doc.text"
+        }
     }
 
     private func breadcrumbSegments() -> [(label: String, url: URL)] {

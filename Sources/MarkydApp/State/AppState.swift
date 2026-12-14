@@ -20,17 +20,22 @@ public final class AppState {
     public var cliActionFeedback: String?
 
     public let webEnvironment = WebEnvironment()
+    public let annotationRepository = AnnotationRepository()
+    public let sessionStore = SessionPersistenceStore()
+    public var readingPositions: [String: Double] = [:]
     public var windows: [WindowSessionState] = []
     public weak var focusedWindowSession: WindowSessionState?
 
     private var managedWindows: [UUID: NSWindow] = [:]
     private var waitReferenceCounts: [String: Int] = [:]
     private var appearanceObservation: NSKeyValueObservation?
+    private var sessionSaveTask: Task<Void, Never>?
 
     private init() {
         self.renderOptions = Self.loadRenderOptions()
         self.recentURLs = Self.loadRecentURLs()
         self.cliInstallStatus = CLIInstaller.status()
+        self.readingPositions = sessionStore.load()?.readingPositions ?? [:]
         observeSystemAppearance()
     }
 
@@ -251,6 +256,11 @@ public final class AppState {
             || previous.appearance != renderOptions.appearance
             || previous.glassIntensity != renderOptions.glassIntensity
             || previous.fontScale != renderOptions.fontScale
+            || previous.bodyFont != renderOptions.bodyFont
+            || previous.codeFont != renderOptions.codeFont
+            || previous.contentWidth != renderOptions.contentWidth
+            || previous.lineHeight != renderOptions.lineHeight
+            || previous.customCSSPath != renderOptions.customCSSPath
 
         let contentSettingsChanged = previous.allowRemoteImages != renderOptions.allowRemoteImages
             || previous.enableMath != renderOptions.enableMath
@@ -269,6 +279,99 @@ public final class AppState {
                 session.updateLiveReloadWatching()
             }
         }
+    }
+
+    // MARK: - Session & Reading Position Persistence
+
+    public func readingPosition(for url: URL) -> Double? {
+        readingPositions[url.standardizedFileURL.path]
+    }
+
+    public func recordReadingPosition(_ scrollY: Double, for source: DocumentSource) {
+        guard case .file(let url) = source else { return }
+        SessionPersistenceStore.recordReadingPosition(
+            scrollY,
+            for: url.standardizedFileURL.path,
+            in: &readingPositions
+        )
+        scheduleSessionSave()
+    }
+
+    public func scheduleSessionSave() {
+        sessionSaveTask?.cancel()
+        sessionSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            self?.saveSessionNow()
+        }
+    }
+
+    public func saveSessionNow() {
+        sessionSaveTask?.cancel()
+        let savedWindows: [SavedWindowState] = windows.compactMap { session in
+            let savedTabs: [SavedTabState] = session.tabs.compactMap { tab in
+                guard case .file(let url) = tab.document.source else { return nil }
+                return SavedTabState(
+                    filePath: url.standardizedFileURL.path,
+                    overrideKind: tab.document.overrideKind
+                )
+            }
+            guard !savedTabs.isEmpty || session.workspaceRoot != nil else { return nil }
+            let activeIdx = session.tabs.firstIndex(where: { $0.id == session.activeTabID }) ?? 0
+            return SavedWindowState(
+                tabs: savedTabs,
+                activeTabIndex: max(0, min(activeIdx, max(0, savedTabs.count - 1))),
+                workspaceRootPath: session.workspaceRoot?.url.standardizedFileURL.path,
+                isSidebarVisible: session.isSidebarVisible,
+                sidebarModeRawValue: session.sidebarMode.rawValue
+            )
+        }
+        sessionStore.save(SavedSessionSnapshot(windows: savedWindows, readingPositions: readingPositions))
+    }
+
+    @discardableResult
+    public func restorePreviousSessionIfAvailable() -> Bool {
+        guard let snapshot = sessionStore.load(), !snapshot.windows.isEmpty else {
+            return false
+        }
+        readingPositions = snapshot.readingPositions
+        var restoredAny = false
+        let fm = FileManager.default
+
+        for savedWin in snapshot.windows {
+            let validTabs = savedWin.tabs.filter { fm.fileExists(atPath: $0.filePath) }
+            let validWorkspaceURL: URL? = {
+                guard let rootPath = savedWin.workspaceRootPath else { return nil }
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: rootPath, isDirectory: &isDir), isDir.boolValue {
+                    return URL(fileURLWithPath: rootPath)
+                }
+                return nil
+            }()
+
+            guard !validTabs.isEmpty || validWorkspaceURL != nil else { continue }
+            restoredAny = true
+
+            let session = openManagedWindow()
+            if let validWorkspaceURL {
+                session.workspaceRoot = WorkspaceNode.scanDirectory(validWorkspaceURL)
+            }
+            for tab in validTabs {
+                session.openFileURL(
+                    URL(fileURLWithPath: tab.filePath),
+                    overrideKind: tab.overrideKind,
+                    inNewTab: true
+                )
+            }
+            if session.tabs.indices.contains(savedWin.activeTabIndex) {
+                session.selectTab(session.tabs[savedWin.activeTabIndex].id)
+            }
+            session.isSidebarVisible = savedWin.isSidebarVisible
+            if let mode = SidebarMode(rawValue: savedWin.sidebarModeRawValue) {
+                session.sidebarMode = mode
+            }
+        }
+        return restoredAny
     }
 
     public func zoomIn() {

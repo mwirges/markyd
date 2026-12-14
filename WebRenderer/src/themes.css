@@ -246,12 +246,27 @@ body {
 
 .markyd-document {
   font-size: calc(16px * var(--font-scale, 1));
-  line-height: 1.68;
-  max-width: 860px;
+  line-height: var(--line-height, 1.68);
+  max-width: var(--content-max-width, 860px);
   margin-inline: auto;
   padding: clamp(58px, 7vh, 76px) clamp(20px, 5vw, 48px) 84px;
   overflow-wrap: break-word;
   word-wrap: break-word;
+}
+
+body.is-slide-stage .markyd-document {
+  font-size: calc(22px * var(--font-scale, 1));
+  line-height: 1.5;
+  max-width: 980px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 56px clamp(28px, 6vw, 72px) 104px;
+}
+
+body.is-slide-stage .markyd-document > :first-child {
+  margin-top: 0;
 }
 
 body.is-mermaid-stage .markyd-document {
@@ -1127,6 +1142,130 @@ mark.markyd-find-hit.is-active {
   box-shadow: 0 0 0 1.5px var(--accent);
 }
 
+@keyframes markydLinePulse {
+  0% {
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 6px var(--accent-soft);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.markyd-line-pulse {
+  border-radius: 6px;
+  animation: markydLinePulse 1.5s ease-out;
+}
+
+mark.markyd-annotation-hit {
+  background: light-dark(rgba(116, 185, 255, 0.30), rgba(56, 189, 248, 0.25));
+  border-bottom: 1.5px solid var(--accent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+mark.markyd-annotation-hit:hover {
+  background: light-dark(rgba(116, 185, 255, 0.48), rgba(56, 189, 248, 0.42));
+}
+
+.markyd-selection-pill {
+  position: fixed;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-glass);
+  background: var(--glass-elevated-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  cursor: pointer;
+  transform: translate(-50%, -100%);
+}
+
+.markyd-selection-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* ==========================================================================
+   CSV / TSV Tabular Preview Cards
+   ========================================================================== */
+
+.markyd-tabular-card {
+  margin-block: 1.25em;
+  border-radius: 12px;
+  border: 1px solid var(--border-glass);
+  background: var(--glass-card-bg);
+  box-shadow: var(--shadow-glass);
+  overflow: hidden;
+}
+
+.markyd-tabular-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-thead);
+}
+
+.markyd-tabular-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.markyd-tabular-wrapper {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  max-block-size: 72vh;
+}
+
+.markyd-tabular-sort-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.markyd-tabular-sort-btn[data-sort-dir="asc"]::after {
+  content: "▲";
+  font-size: 9px;
+  color: var(--accent-text);
+}
+
+.markyd-tabular-sort-btn[data-sort-dir="desc"]::after {
+  content: "▼";
+  font-size: 9px;
+  color: var(--accent-text);
+}
+
+.markyd-tabular-empty {
+  padding: 18px;
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
 .footnotes {
   margin-top: 2.5em;
   padding-top: 1em;
@@ -1167,6 +1306,7 @@ mark.markyd-find-hit.is-active {
   .markyd-callout,
   .table-wrapper,
   .markyd-mermaid-card,
+  .markyd-mermaid-block,
   details.markyd-frontmatter,
   blockquote {
     backdrop-filter: none !important;
@@ -1175,8 +1315,14 @@ mark.markyd-find-hit.is-active {
     break-inside: avoid;
   }
 
+  pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
   .markyd-copy-btn,
-  .markyd-mermaid-toolbar {
+  .markyd-mermaid-toolbar,
+  .markyd-selection-pill {
     display: none !important;
   }
 

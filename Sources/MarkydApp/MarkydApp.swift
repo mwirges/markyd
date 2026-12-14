@@ -87,6 +87,38 @@ private struct MarkydCommands: Commands {
                 targetSession?.revealActiveDocumentInFinder()
             }
             .disabled(targetSession?.activeTab == nil && targetSession?.workspaceRoot == nil)
+
+            Button("Open in External Editor") {
+                targetSession?.openActiveDocumentInExternalEditor()
+            }
+            .keyboardShortcut("e", modifiers: [.command, .option])
+            .disabled(targetSession?.activeTab == nil)
+
+            Divider()
+
+            Menu("Export") {
+                Button("Export as PDF…") {
+                    targetSession?.exportActiveDocument(format: .pdf)
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(targetSession?.activeTab == nil)
+
+                Button("Export as Standalone HTML…") {
+                    targetSession?.exportActiveDocument(format: .standaloneHTML)
+                }
+                .disabled(targetSession?.activeTab == nil)
+
+                Button("Export Mermaid SVG…") {
+                    targetSession?.exportActiveDocument(format: .mermaidSVG)
+                }
+                .disabled(targetSession?.activeTab == nil)
+            }
+
+            Button("Print…") {
+                targetSession?.printActiveDocument()
+            }
+            .keyboardShortcut("p", modifiers: .command)
+            .disabled(targetSession?.activeTab == nil)
         }
 
         CommandGroup(replacing: .saveItem) {
@@ -97,6 +129,20 @@ private struct MarkydCommands: Commands {
         }
 
         CommandGroup(after: .textEditing) {
+            Divider()
+
+            Button("Copy Rendered Rich Text") {
+                targetSession?.copyRenderedRichText()
+            }
+            .keyboardShortcut("c", modifiers: [.command, .option])
+            .disabled(targetSession?.activeTab == nil)
+
+            Button("Copy Markdown Source") {
+                targetSession?.copyMarkdownSource()
+            }
+            .keyboardShortcut("c", modifiers: [.command, .shift])
+            .disabled(targetSession?.activeTab == nil)
+
             Divider()
 
             Button("Find…") {
@@ -116,6 +162,12 @@ private struct MarkydCommands: Commands {
             }
             .keyboardShortcut("g", modifiers: [.command, .shift])
             .disabled(targetSession?.activeTab == nil)
+
+            Button("Search in Workspace…") {
+                targetSession?.showWorkspaceSearch()
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            .disabled(targetSession == nil)
         }
 
         CommandGroup(after: .sidebar) {
@@ -136,6 +188,38 @@ private struct MarkydCommands: Commands {
                 targetSession?.toggleOutline()
             }
             .keyboardShortcut("t", modifiers: [.command, .shift])
+
+            Button("Toggle Raw Source") {
+                targetSession?.toggleRawSourceForActiveTab()
+            }
+            .keyboardShortcut("u", modifiers: [.command, .option])
+            .disabled(targetSession?.activeTab == nil)
+
+            Button("Presentation Mode") {
+                targetSession?.togglePresentationMode()
+            }
+            .keyboardShortcut("p", modifiers: [.command, .option])
+            .disabled(targetSession?.activeTab == nil)
+
+            Button("Show Highlights & Notes") {
+                targetSession?.sidebarMode = .annotations
+                targetSession?.isSidebarVisible = true
+            }
+            .disabled(targetSession?.activeTab == nil)
+
+            Divider()
+
+            Button("Back") {
+                targetSession?.navigateBack()
+            }
+            .keyboardShortcut("[", modifiers: .command)
+            .disabled(!(targetSession?.canNavigateBack ?? false))
+
+            Button("Forward") {
+                targetSession?.navigateForward()
+            }
+            .keyboardShortcut("]", modifiers: .command)
+            .disabled(!(targetSession?.canNavigateForward ?? false))
 
             Divider()
 

@@ -18,7 +18,7 @@ import {
   renderCodeCardHTML,
 } from './syntaxHighlighter';
 
-export type DocumentKind = 'markdown' | 'mermaid' | 'multiMarkdown';
+export type DocumentKind = 'markdown' | 'mermaid' | 'multiMarkdown' | 'tabular';
 
 export interface TOCItem {
   id: string;
@@ -749,6 +749,13 @@ export function renderMarkdownToFragment(options: MarkdownRenderOptions): Markdo
       )}"></div>\n`;
     }
 
+    if (normalized === 'csv' || normalized === 'tsv') {
+      const lineAttr = sourceLine !== null ? ` data-source-line="${sourceLine}"` : '';
+      return `<div class="markyd-tabular-placeholder"${lineAttr} data-tabular-format="${normalized}" data-tabular-source="${encodeURIComponent(
+        token.content
+      )}"></div>\n`;
+    }
+
     return `${renderCodeCardHTML(token.content, token.info, sourceLine, deferHighlight)}\n`;
   };
 
@@ -804,6 +811,8 @@ export function renderMarkdownToFragment(options: MarkdownRenderOptions): Markdo
       'data-callout',
       'data-wikilink',
       'data-mermaid-source',
+      'data-tabular-format',
+      'data-tabular-source',
       'data-hljs-pending',
       'data-label',
       'data-stackable',

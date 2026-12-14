@@ -241,9 +241,14 @@ public struct WelcomeGlassView: View {
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
             return "folder.fill"
         }
-        return url.pathExtension.lowercased() == "mmd"
-            ? "point.3.connected.trianglepath.dotted"
-            : "doc.text"
+        switch url.pathExtension.lowercased() {
+        case "mmd":
+            return "point.3.connected.trianglepath.dotted"
+        case "csv", "tsv":
+            return "tablecells"
+        default:
+            return "doc.text"
+        }
     }
 
     private func abbreviatedPath(_ url: URL) -> String {

@@ -19,6 +19,7 @@ public struct ThemePopoverView: View {
             appearanceSection
             glassIntensitySection
             fontScaleSection
+            readingWidthAndFontSection
             Divider()
             themeGridSection
         }
@@ -111,6 +112,39 @@ public struct ThemePopoverView: View {
         }
     }
 
+    private var readingWidthAndFontSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Reading Width")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker("Reading Width", selection: contentWidthBinding) {
+                    ForEach(ContentWidthPreset.allCases, id: \.self) { width in
+                        Text(width.displayName).tag(width)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 190)
+            }
+
+            HStack {
+                Text("Body Font")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker("Body Font", selection: bodyFontBinding) {
+                    ForEach(BodyFontPreset.allCases, id: \.self) { font in
+                        Text(font.displayName).tag(font)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+            }
+        }
+    }
+
     private var themeGridSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Glass Presets")
@@ -146,6 +180,26 @@ public struct ThemePopoverView: View {
             get: { options.glassIntensity },
             set: { newValue in
                 options.glassIntensity = newValue
+                onOptionsChanged()
+            }
+        )
+    }
+
+    private var contentWidthBinding: Binding<ContentWidthPreset> {
+        Binding(
+            get: { options.contentWidth },
+            set: { newValue in
+                options.contentWidth = newValue
+                onOptionsChanged()
+            }
+        )
+    }
+
+    private var bodyFontBinding: Binding<BodyFontPreset> {
+        Binding(
+            get: { options.bodyFont },
+            set: { newValue in
+                options.bodyFont = newValue
                 onOptionsChanged()
             }
         )

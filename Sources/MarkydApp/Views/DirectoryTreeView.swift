@@ -317,6 +317,13 @@ private struct WorkspaceNodeRow: View {
     }
 
     private func iconName(for url: URL) -> String {
-        url.pathExtension.lowercased() == "mmd" ? "point.3.connected.trianglepath.dotted" : "doc.text"
+        switch url.pathExtension.lowercased() {
+        case "mmd":
+            return "point.3.connected.trianglepath.dotted"
+        case "csv", "tsv":
+            return "tablecells"
+        default:
+            return "doc.text"
+        }
     }
 }

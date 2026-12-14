@@ -203,13 +203,15 @@ sign_item() {
 
 CORE_FW="${APP_PATH}/Contents/Frameworks/MarkydCore.framework"
 CLI_PATH="${APP_PATH}/Contents/MacOS/markyd-cli"
+QL_EXT="${APP_PATH}/Contents/PlugIns/MarkydQuickLook.appex"
 
 [[ -d "$CORE_FW" ]] && sign_item "$CORE_FW"
 [[ -f "$CLI_PATH" ]] && sign_item "$CLI_PATH" --identifier "com.bitwarehouse.markyd.cli"
+[[ -d "$QL_EXT" ]] && sign_item "$QL_EXT" --entitlements "${REPO_ROOT}/Resources/MarkydQuickLook.entitlements"
 sign_item "$APP_PATH" --entitlements "${REPO_ROOT}/Resources/Markyd.entitlements"
 
 echo "==> Verifying strict signatures & Release entitlements"
-for item in "$CORE_FW" "$CLI_PATH" "$APP_PATH"; do
+for item in "$CORE_FW" "$CLI_PATH" "$QL_EXT" "$APP_PATH"; do
     if [[ -e "$item" ]]; then
         codesign --verify --deep --strict --verbose=2 "$item"
     fi

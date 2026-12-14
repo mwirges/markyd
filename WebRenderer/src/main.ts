@@ -15,6 +15,14 @@ import {
   zoomActiveStage,
 } from './mermaidZoom';
 import { hydrateCodeBlocks } from './syntaxHighlighter';
+import { hydrateTabularBlocks, renderTabularCardElement } from './tabularRenderer';
+
+export interface AnnotationItem {
+  id: string;
+  sourceLine: number;
+  selectedText: string;
+  note: string;
+}
 
 export interface RenderDocumentPayload {
   docToken: string;
@@ -24,11 +32,21 @@ export interface RenderDocumentPayload {
   resolvedAppearance?: ResolvedAppearance;
   glassOpacity?: number;
   fontScale?: number;
+  bodyFontStack?: string;
+  codeFontStack?: string;
+  contentMaxWidth?: string;
+  lineHeight?: number;
+  customCSS?: string | null;
+  presentationMode?: boolean;
+  annotations?: AnnotationItem[];
   allowRemoteImages?: boolean;
   enableMath?: boolean;
   enableCallouts?: boolean;
   enableFrontmatterCard?: boolean;
   preserveScroll?: boolean;
+  initialFragment?: string | null;
+  initialScrollLine?: number | null;
+  initialScrollY?: number | null;
 }
 
 export interface ThemeOptions {
@@ -36,6 +54,11 @@ export interface ThemeOptions {
   resolvedAppearance?: ResolvedAppearance | 'system';
   glassOpacity?: number;
   fontScale?: number;
+  bodyFontStack?: string;
+  codeFontStack?: string;
+  contentMaxWidth?: string;
+  lineHeight?: number;
+  customCSS?: string | null;
 }
 
 interface ScrollAnchor {
@@ -59,6 +82,7 @@ declare global {
       renderDocument: (payload: RenderDocumentPayload) => Promise<void>;
       applyTheme: (opts: ThemeOptions) => Promise<void>;
       scrollToHeading: (id: string) => void;
+      scrollToSourceLine: (line: number) => void;
       scrollBy: (dx: number, dy: number) => void;
       scrollPages: (pages: number) => void;
       scrollToEdge: (edge: 'top' | 'bottom') => void;
@@ -67,6 +91,8 @@ declare global {
       clearFind: () => void;
       getRenderedHTML: () => string;
       extractMermaidSVGs: () => string[];
+      requestExportPayload: (requestId: string) => void;
+      applyAnnotations: (annotations: AnnotationItem[]) => void;
     };
   }
 }
@@ -82,6 +108,9 @@ let currentTOCItems: TOCItem[] = [];
 let lastFindQuery = '';
 let findHitElements: HTMLElement[] = [];
 let activeFindIndex = 0;
+let selectionPillEl: HTMLButtonElement | null = null;
+let scrollReportTimer: number | null = null;
+let isApplyingInitialScroll = false;
 
 function postToSwift(payload: Record<string, unknown>): void {
   try {
@@ -121,6 +150,34 @@ async function applyTheme(opts: ThemeOptions = {}): Promise<void> {
   if (typeof opts.fontScale === 'number' && Number.isFinite(opts.fontScale)) {
     const clamped = Math.max(0.5, Math.min(3, opts.fontScale));
     html.style.setProperty('--font-scale', String(clamped));
+  }
+
+  if (typeof opts.bodyFontStack === 'string' && opts.bodyFontStack.trim()) {
+    html.style.setProperty('--font-sans', opts.bodyFontStack);
+    html.style.setProperty('--font-display', opts.bodyFontStack);
+  }
+
+  if (typeof opts.codeFontStack === 'string' && opts.codeFontStack.trim()) {
+    html.style.setProperty('--font-mono', opts.codeFontStack);
+  }
+
+  if (typeof opts.contentMaxWidth === 'string' && opts.contentMaxWidth.trim()) {
+    html.style.setProperty('--content-max-width', opts.contentMaxWidth);
+  }
+
+  if (typeof opts.lineHeight === 'number' && Number.isFinite(opts.lineHeight)) {
+    const clampedLH = Math.max(1.1, Math.min(2.6, opts.lineHeight));
+    html.style.setProperty('--line-height', String(clampedLH));
+  }
+
+  if (opts.customCSS !== undefined) {
+    let styleEl = document.getElementById('markyd-user-css') as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'markyd-user-css';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = opts.customCSS ?? '';
   }
 
   if (themeChanged) {
@@ -217,6 +274,198 @@ function isMermaidStage(): boolean {
   return document.body.classList.contains('is-mermaid-stage');
 }
 
+function isSlideStage(): boolean {
+  return document.body.classList.contains('is-slide-stage');
+}
+
+function clearAnnotationMarks(root: HTMLElement): void {
+  const marks = Array.from(root.querySelectorAll('mark.markyd-annotation-hit'));
+  for (const mark of marks) {
+    const parent = mark.parentNode;
+    if (!parent) continue;
+    parent.replaceChild(document.createTextNode(mark.textContent ?? ''), mark);
+    parent.normalize();
+  }
+}
+
+function wrapFirstTextMatch(container: HTMLElement, annotation: AnnotationItem): boolean {
+  const targetText = annotation.selectedText.trim();
+  if (!targetText) return false;
+
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (parent.closest('.markyd-code-header, .markyd-mermaid-toolbar, script, style, svg, mark')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return node.nodeValue && node.nodeValue.includes(targetText)
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_REJECT;
+    },
+  });
+
+  const textNode = walker.nextNode() as Text | null;
+  if (!textNode || !textNode.nodeValue) return false;
+
+  const idx = textNode.nodeValue.indexOf(targetText);
+  if (idx === -1) return false;
+
+  const before = textNode.nodeValue.slice(0, idx);
+  const matched = textNode.nodeValue.slice(idx, idx + targetText.length);
+  const after = textNode.nodeValue.slice(idx + targetText.length);
+
+  const frag = document.createDocumentFragment();
+  if (before) frag.appendChild(document.createTextNode(before));
+  const mark = document.createElement('mark');
+  mark.className = 'markyd-annotation-hit';
+  mark.dataset.annotationId = annotation.id;
+  if (annotation.note) {
+    mark.title = annotation.note;
+  }
+  mark.textContent = matched;
+  frag.appendChild(mark);
+  if (after) frag.appendChild(document.createTextNode(after));
+
+  textNode.parentNode?.replaceChild(frag, textNode);
+  return true;
+}
+
+function applyAnnotations(annotations: AnnotationItem[]): void {
+  const root = getRoot();
+  clearAnnotationMarks(root);
+  if (!Array.isArray(annotations) || annotations.length === 0) return;
+
+  for (const annotation of annotations) {
+    let wrapped = false;
+    if (annotation.sourceLine > 0) {
+      const exactContainer = root.querySelector<HTMLElement>(
+        `[data-source-line="${annotation.sourceLine}"]`
+      );
+      if (exactContainer) {
+        wrapped = wrapFirstTextMatch(exactContainer, annotation);
+      }
+    }
+    if (!wrapped) {
+      wrapFirstTextMatch(root, annotation);
+    }
+  }
+}
+
+function hideSelectionPill(): void {
+  if (selectionPillEl) {
+    selectionPillEl.style.display = 'none';
+  }
+}
+
+function setupAnnotationsInteraction(): void {
+  const root = getRoot();
+  root.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    const mark = target?.closest('mark.markyd-annotation-hit') as HTMLElement | null;
+    if (!mark) return;
+    const id = mark.dataset.annotationId;
+    if (id) {
+      postToSwift({ type: 'annotationSelected', id });
+    }
+  });
+
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'markyd-selection-pill';
+  pill.textContent = 'Highlight';
+  pill.style.display = 'none';
+  document.body.appendChild(pill);
+  selectionPillEl = pill;
+
+  let pendingSelection: { sourceLine: number; selectedText: string } | null = null;
+
+  pill.addEventListener('mousedown', (event) => {
+    event.preventDefault();
+  });
+
+  pill.addEventListener('click', () => {
+    if (!pendingSelection) return;
+    postToSwift({
+      type: 'createAnnotation',
+      sourceLine: pendingSelection.sourceLine,
+      selectedText: pendingSelection.selectedText,
+    });
+    pendingSelection = null;
+    hideSelectionPill();
+    window.getSelection()?.removeAllRanges();
+  });
+
+  const updateSelectionPill = () => {
+    if (isMermaidStage() || isSlideStage()) {
+      hideSelectionPill();
+      return;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      hideSelectionPill();
+      return;
+    }
+    const text = sel.toString().trim();
+    if (text.length < 2 || text.length > 500) {
+      hideSelectionPill();
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const commonEl =
+      range.commonAncestorContainer instanceof Element
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement;
+    if (!commonEl || !root.contains(commonEl)) {
+      hideSelectionPill();
+      return;
+    }
+
+    const lineHost = commonEl.closest('[data-source-line]') as HTMLElement | null;
+    const sourceLine = Number(lineHost?.getAttribute('data-source-line') ?? '1') || 1;
+    const rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      hideSelectionPill();
+      return;
+    }
+
+    pendingSelection = { sourceLine, selectedText: text };
+    pill.style.left = `${Math.max(48, Math.min(window.innerWidth - 48, rect.left + rect.width / 2))}px`;
+    pill.style.top = `${Math.max(44, rect.top - 8)}px`;
+    pill.style.display = 'inline-flex';
+  };
+
+  document.addEventListener('mouseup', () => {
+    window.setTimeout(updateSelectionPill, 15);
+  });
+  document.addEventListener('selectionchange', () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      hideSelectionPill();
+    }
+  });
+}
+
+function setupScrollReporter(): void {
+  window.addEventListener(
+    'scroll',
+    () => {
+      hideSelectionPill();
+      if (isMermaidStage() || isSlideStage() || isApplyingInitialScroll) return;
+      if (scrollReportTimer !== null) {
+        window.clearTimeout(scrollReportTimer);
+      }
+      scrollReportTimer = window.setTimeout(() => {
+        scrollReportTimer = null;
+        if (!isMermaidStage() && !isSlideStage()) {
+          postToSwift({ type: 'scrollPositionChanged', scrollY: window.scrollY });
+        }
+      }, 400);
+    },
+    { passive: true }
+  );
+}
+
 function scrollByOffset(dx: number, dy: number): void {
   if (isMermaidStage()) {
     panActiveStage(-dx, -dy);
@@ -271,9 +520,39 @@ function jumpHeading(delta: number): void {
   }
 }
 
+function normalizeHeadingSlug(raw: string): string {
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function findHeadingTarget(id: string): HTMLElement | null {
+  const direct = document.getElementById(id);
+  if (direct) return direct;
+
+  const normalized = normalizeHeadingSlug(id);
+  if (!normalized) return null;
+
+  for (const item of currentTOCItems) {
+    if (
+      item.id.toLowerCase() === id.toLowerCase() ||
+      item.id === normalized ||
+      normalizeHeadingSlug(item.title) === normalized
+    ) {
+      const el = document.getElementById(item.id);
+      if (el) return el;
+    }
+  }
+  return document.getElementById(normalized);
+}
+
 function scrollToHeading(id: string): void {
   if (!id) return;
-  const target = document.getElementById(id);
+  const target = findHeadingTarget(id);
   if (!target) return;
 
   // Expand collapsed details ancestors if necessary
@@ -286,10 +565,55 @@ function scrollToHeading(id: string): void {
   }
 
   target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (id !== lastActiveHeadingId) {
-    lastActiveHeadingId = id;
-    postToSwift({ type: 'activeHeadingChanged', id });
+  const resolvedId = target.id || id;
+  if (resolvedId !== lastActiveHeadingId) {
+    lastActiveHeadingId = resolvedId;
+    postToSwift({ type: 'activeHeadingChanged', id: resolvedId });
   }
+}
+
+function scrollToSourceLine(line: number): void {
+  if (!Number.isFinite(line) || line <= 0) return;
+  const root = getRoot();
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>('[data-source-line]'));
+  if (blocks.length === 0) return;
+
+  let match: HTMLElement | null = null;
+  for (const el of blocks) {
+    const elLine = Number(el.getAttribute('data-source-line')) || 0;
+    if (elLine >= line) {
+      match = el;
+      break;
+    }
+  }
+  if (!match) {
+    match = blocks[blocks.length - 1];
+  }
+
+  let parent: HTMLElement | null = match.parentElement;
+  while (parent) {
+    if (parent.tagName === 'DETAILS') {
+      (parent as HTMLDetailsElement).open = true;
+    }
+    parent = parent.parentElement;
+  }
+
+  match.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  match.classList.remove('markyd-line-pulse');
+  void match.offsetWidth;
+  match.classList.add('markyd-line-pulse');
+  window.setTimeout(() => match?.classList.remove('markyd-line-pulse'), 1600);
+}
+
+function requestExportPayload(requestId: string): void {
+  const root = getRoot();
+  postToSwift({
+    type: 'exportPayload',
+    requestId,
+    html: root.innerHTML,
+    plainText: root.innerText ?? root.textContent ?? '',
+    svgs: extractMermaidSVGs(),
+  });
 }
 
 function clearFindMarks(root: HTMLElement): void {
@@ -426,7 +750,9 @@ async function renderDocument(payload: RenderDocumentPayload): Promise<void> {
   const anchor = preserveScroll ? captureScrollAnchor(root) : null;
 
   try {
+    hideSelectionPill();
     clearFindMarks(root);
+    clearAnnotationMarks(root);
     lastFindQuery = '';
     cleanupCodeBlocks();
     cleanupCodeBlocks = () => {};
@@ -439,11 +765,17 @@ async function renderDocument(payload: RenderDocumentPayload): Promise<void> {
       resolvedAppearance: payload.resolvedAppearance ?? currentAppearance,
       glassOpacity: payload.glassOpacity,
       fontScale: payload.fontScale,
+      bodyFontStack: payload.bodyFontStack,
+      codeFontStack: payload.codeFontStack,
+      contentMaxWidth: payload.contentMaxWidth,
+      lineHeight: payload.lineHeight,
+      customCSS: payload.customCSS,
     });
 
     const kind: DocumentKind = payload.kind ?? 'markdown';
 
-    if (kind === 'mermaid') {
+    if (kind === 'mermaid' && !payload.presentationMode) {
+      document.body.classList.remove('is-slide-stage');
       document.body.classList.add('is-mermaid-stage');
       currentTOCItems = [];
       postToSwift({ type: 'tocUpdated', items: [] });
@@ -457,10 +789,26 @@ async function renderDocument(payload: RenderDocumentPayload): Promise<void> {
     }
 
     document.body.classList.remove('is-mermaid-stage');
+    if (kind === 'tabular' && !payload.presentationMode) {
+      document.body.classList.remove('is-slide-stage');
+      currentTOCItems = [];
+      postToSwift({ type: 'tocUpdated', items: [] });
+      const card = renderTabularCardElement(payload.content ?? '');
+      root.replaceChildren(card);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      return;
+    }
+
+    if (payload.presentationMode) {
+      document.body.classList.add('is-slide-stage');
+    } else {
+      document.body.classList.remove('is-slide-stage');
+    }
+
     const { fragment, tocItems } = renderMarkdownToFragment({
       docToken: payload.docToken ?? '',
       content: payload.content ?? '',
-      kind,
+      kind: kind === 'mermaid' || kind === 'tabular' ? 'markdown' : kind,
       allowRemoteImages: Boolean(payload.allowRemoteImages),
       enableMath: payload.enableMath !== false,
       enableCallouts: payload.enableCallouts !== false,
@@ -469,13 +817,33 @@ async function renderDocument(payload: RenderDocumentPayload): Promise<void> {
 
     root.replaceChildren(fragment);
     cleanupCodeBlocks = hydrateCodeBlocks(root);
+    hydrateTabularBlocks(root);
+    if (Array.isArray(payload.annotations) && payload.annotations.length > 0) {
+      applyAnnotations(payload.annotations);
+    }
     setupHeadingScrollSpy(root, tocItems);
     postToSwift({ type: 'tocUpdated', items: tocItems });
 
     await hydrateMermaidBlocks(root, currentThemeId, currentAppearance);
 
-    if (anchor) {
+    isApplyingInitialScroll = true;
+    window.setTimeout(() => {
+      isApplyingInitialScroll = false;
+    }, 300);
+
+    if (payload.initialFragment) {
+      const fragment = payload.initialFragment;
+      requestAnimationFrame(() => scrollToHeading(fragment));
+    } else if (typeof payload.initialScrollLine === 'number' && payload.initialScrollLine > 0) {
+      const line = payload.initialScrollLine;
+      requestAnimationFrame(() => scrollToSourceLine(line));
+    } else if (anchor) {
       requestAnimationFrame(() => restoreScrollAnchor(root, anchor));
+    } else if (typeof payload.initialScrollY === 'number' && payload.initialScrollY > 0) {
+      const y = payload.initialScrollY;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+      });
     } else {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
@@ -793,6 +1161,7 @@ function initializeBridge(): void {
     renderDocument,
     applyTheme,
     scrollToHeading,
+    scrollToSourceLine,
     scrollBy: scrollByOffset,
     scrollPages,
     scrollToEdge,
@@ -801,11 +1170,15 @@ function initializeBridge(): void {
     clearFind,
     getRenderedHTML: () => getRoot().innerHTML,
     extractMermaidSVGs,
+    requestExportPayload,
+    applyAnnotations,
   };
 
   setupLightbox();
   setupLinkInterception();
   setupKeyboardNavigation();
+  setupAnnotationsInteraction();
+  setupScrollReporter();
 
   // Keep system appearance changes synced if resolvedAppearance is not explicitly pinned
   const media = window.matchMedia?.('(prefers-color-scheme: dark)');

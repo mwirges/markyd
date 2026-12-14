@@ -8,7 +8,7 @@ public struct WorkspaceNode: Identifiable, Hashable, Sendable {
     public let children: [WorkspaceNode]?
 
     public static let supportedExtensions: Set<String> = [
-        "md", "markdown", "mdown", "mkd", "mkdn", "mdtxt", "mdtext", "mmd"
+        "md", "markdown", "mdown", "mkd", "mkdn", "mdtxt", "mdtext", "mmd", "csv", "tsv"
     ]
 
     public static let skippedDirectoryNames: Set<String> = [

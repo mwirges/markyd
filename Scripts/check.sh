@@ -15,6 +15,7 @@ run_audit() {
     echo "==> Checking shell scripts and Info.plist"
     zsh -n Scripts/*.sh
     plutil -lint Resources/Info.plist >/dev/null
+    plutil -lint Resources/MarkydQuickLook-Info.plist >/dev/null
 
     echo "==> Checking project.yml target name uniqueness (case-insensitive)"
     python3 - <<'PY'
@@ -78,7 +79,8 @@ PY
         ':!Resources/WebBundle/*' \
         ':!WebRenderer/package-lock.json' \
         ':!Scripts/check.sh' \
-        ':!.githooks/*' || true)"
+        ':!.githooks/*' \
+        ':!.github/workflows/ci.yml' || true)"
     if [[ -n "$hits" ]]; then
         echo "ERROR: Sensitive or local reference found in tracked files:" >&2
         echo "$hits" >&2

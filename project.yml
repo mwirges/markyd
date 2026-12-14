@@ -59,6 +59,28 @@ targets:
     dependencies:
       - target: MarkydCore
 
+  MarkydQuickLook:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Sources/MarkydQuickLook
+    settings:
+      base:
+        PRODUCT_NAME: MarkydQuickLook
+        PRODUCT_BUNDLE_IDENTIFIER: com.bitwarehouse.markyd.quicklook
+        INFOPLIST_FILE: Resources/MarkydQuickLook-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Resources/MarkydQuickLook.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "@executable_path/../Frameworks"
+          - "@executable_path/../../../../Frameworks"
+    dependencies:
+      - target: MarkydCore
+        embed: false
+      - sdk: QuickLook.framework
+      - sdk: QuickLookUI.framework
+      - sdk: UniformTypeIdentifiers.framework
+
   Markyd:
     type: application
     platform: macOS
@@ -91,6 +113,9 @@ targets:
         codeSign: true
         copy:
           destination: executables
+      - target: MarkydQuickLook
+        embed: true
+        codeSign: true
 
   MarkydCoreTests:
     type: bundle.unit-test

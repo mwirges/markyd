@@ -30,6 +30,13 @@ Markyd pairs a translucent SwiftUI + AppKit shell with a 100% offline `WKWebView
 
 - **100% Offline Rendering**: All JavaScript, CSS, and KaTeX WOFF2 fonts are bundled locally inside `Resources/WebBundle` and served through custom `markyd-app://` and `markyd-local://` URL scheme handlers with a strict Content Security Policy (`connect-src 'none'`).
 - **Remote Image Privacy Guard**: Linked `https://` images render out of the box by default, with a one-click **Allow Remote Images** toggle in Settings (`⌘,`) to block external requests and show a privacy placeholder for strict offline mode.
+- **Print & Export (`⌘P`, `⇧⌘E`)**: Native print sheet and export to PDF, self-contained Standalone HTML, and Mermaid SVG.
+- **Presentation / Slides Mode (`⌥⌘P`)**: Renders `---`-delimited Markdown slide decks in a distraction-free Liquid Glass stage with speaker notes (`<!-- Note: ... -->` / `???`).
+- **Highlights & Notes**: Select text to highlight and attach persistent per-file notes synced to source line numbers.
+- **Navigation History, Fragment Anchors & Transclusions**: Back/Forward tab history (`⌘[` / `⌘]`), `#heading` section jumps, Obsidian `![[embed]]` and MultiMarkdown `{{file.md}}` transclusions.
+- **Workspace Search (`⇧⌘F`) & Raw Source (`⌥⌘U`)**: Full-text search across workspace folders, line-numbered raw source inspector, and one-click **Open in External Editor** (`⌥⌘E`).
+- **CSV / TSV Preview & Quick Look**: Sortable offline table cards for `.csv`/`.tsv` files and fenced ```` ```csv ````/```` ```tsv ```` blocks, plus a Finder Quick Look preview extension (`MarkydQuickLook.appex`).
+- **Typography, Custom CSS & Session Restore**: Configurable body/code fonts, reading width, line height, sanitized local custom CSS, and automatic tab/scroll restoration.
 - **6 Liquid Glass Themes**: Calibrated light and dark palettes with adjustable glass translucency (`subtle`, `balanced`, `vivid`):
   - `liquid-glass` — Liquid Glass (default macOS Tahoe translucency)
   - `frosted-paper` — Frosted Paper (crisp editorial reading)
@@ -85,7 +92,7 @@ markyd --new-window --wait Samples/showcase.md
 | Flag | Description |
 | :--- | :--- |
 | `--theme <id>` | Apply a theme preset (`liquid-glass`, `frosted-paper`, `obsidian-frost`, `nord-glass`, `solarized-mist`, `tokyo-crystal`) |
-| `--mode <kind>` | Override document mode (`markdown`, `mermaid`, `multimarkdown`) |
+| `--mode <kind>` | Override document mode (`markdown`, `mermaid`, `multimarkdown`, `tabular`) |
 | `-n`, `--new-window` | Open in a new Markyd window |
 | `-w`, `--wait` | Wait until the opened tab or window closes |
 | `--install [dest]` | Install `markyd` symlink (default `~/.local/bin/markyd`) |
@@ -108,7 +115,13 @@ markyd --new-window --wait Samples/showcase.md
 | `⌥⌘S` | Toggle Sidebar |
 | `⇧⌘T` | Toggle Outline / Files Mode |
 | `⌘F` | Find in Document |
+| `⇧⌘F` | Search in Workspace |
 | `⌘G` / `⇧⌘G` | Find Next / Find Previous |
+| `⌘[` / `⌘]` | Navigate Back / Forward |
+| `⌘P` / `⇧⌘E` | Print / Export as PDF |
+| `⌥⌘P` | Toggle Presentation / Slides Mode |
+| `⌥⌘U` / `⌥⌘E` | Toggle Raw Source / Open in External Editor |
+| `⌥⌘C` / `⇧⌘C` | Copy Rendered Rich Text / Copy Markdown Source |
 | `⌘+` / `⌘-` / `⌘0` | Zoom In / Zoom Out / Reset Zoom |
 
 ### Document Navigation

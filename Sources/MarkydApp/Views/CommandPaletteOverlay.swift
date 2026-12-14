@@ -144,6 +144,97 @@ public struct CommandPaletteOverlay: View {
                 onDismiss()
                 session.revealActiveDocumentInFinder()
             },
+            PaletteCommand(
+                id: "file.externalEditor",
+                category: "File",
+                title: "Open in External Editor",
+                keywords: "edit cursor zed vscode vim textedit",
+                symbol: "square.and.pencil",
+                shortcut: "⌥⌘E",
+                isEnabled: hasActiveTab,
+                isActive: false
+            ) {
+                onDismiss()
+                session.openActiveDocumentInExternalEditor()
+            },
+            PaletteCommand(
+                id: "edit.copyRichText",
+                category: "Edit",
+                title: "Copy Rendered Rich Text",
+                keywords: "copy rtf html formatted clipboard",
+                symbol: "doc.on.clipboard",
+                shortcut: "⌥⌘C",
+                isEnabled: hasActiveTab,
+                isActive: false
+            ) {
+                onDismiss()
+                session.copyRenderedRichText()
+            },
+            PaletteCommand(
+                id: "edit.copyMarkdown",
+                category: "Edit",
+                title: "Copy Markdown Source",
+                keywords: "copy raw markdown text clipboard",
+                symbol: "doc.on.doc",
+                shortcut: "⇧⌘C",
+                isEnabled: hasActiveTab,
+                isActive: false
+            ) {
+                onDismiss()
+                session.copyMarkdownSource()
+            },
+            PaletteCommand(
+                id: "file.print",
+                category: "File",
+                title: "Print Document…",
+                keywords: "print paper dialog",
+                symbol: "printer",
+                shortcut: "⌘P",
+                isEnabled: hasActiveTab,
+                isActive: false
+            ) {
+                onDismiss()
+                session.printActiveDocument()
+            },
+            PaletteCommand(
+                id: "file.exportPDF",
+                category: "Export",
+                title: "Export as PDF…",
+                keywords: "save pdf document",
+                symbol: "doc.richtext",
+                shortcut: "⇧⌘E",
+                isEnabled: hasActiveTab,
+                isActive: false
+            ) {
+                onDismiss()
+                session.exportActiveDocument(format: .pdf)
+            },
+            PaletteCommand(
+                id: "file.exportHTML",
+                category: "Export",
+                title: "Export as Standalone HTML…",
+                keywords: "save html self-contained web",
+                symbol: "chevron.left.forwardslash.chevron.right",
+                shortcut: nil,
+                isEnabled: hasActiveTab,
+                isActive: false
+            ) {
+                onDismiss()
+                session.exportActiveDocument(format: .standaloneHTML)
+            },
+            PaletteCommand(
+                id: "file.exportMermaidSVG",
+                category: "Export",
+                title: "Export Mermaid SVG…",
+                keywords: "diagram vector svg save",
+                symbol: "point.3.connected.trianglepath.dotted",
+                shortcut: nil,
+                isEnabled: hasActiveTab,
+                isActive: false
+            ) {
+                onDismiss()
+                session.exportActiveDocument(format: .mermaidSVG)
+            },
 
             // Tabs & Navigation
             PaletteCommand(
@@ -171,6 +262,32 @@ public struct CommandPaletteOverlay: View {
             ) {
                 onDismiss()
                 session.selectPreviousTab()
+            },
+            PaletteCommand(
+                id: "nav.back",
+                category: "Navigation",
+                title: "Navigate Back",
+                keywords: "history back previous link",
+                symbol: "chevron.left",
+                shortcut: "⌘[",
+                isEnabled: session.canNavigateBack,
+                isActive: false
+            ) {
+                onDismiss()
+                session.navigateBack()
+            },
+            PaletteCommand(
+                id: "nav.forward",
+                category: "Navigation",
+                title: "Navigate Forward",
+                keywords: "history forward next link",
+                symbol: "chevron.right",
+                shortcut: "⌘]",
+                isEnabled: session.canNavigateForward,
+                isActive: false
+            ) {
+                onDismiss()
+                session.navigateForward()
             },
             PaletteCommand(
                 id: "nav.top",
@@ -278,6 +395,58 @@ public struct CommandPaletteOverlay: View {
                 isActive: false
             ) {
                 session.showFindBar()
+            },
+            PaletteCommand(
+                id: "view.workspaceSearch",
+                category: "View",
+                title: "Search in Workspace…",
+                keywords: "grep full text search folder files",
+                symbol: "text.magnifyingglass",
+                shortcut: "⇧⌘F",
+                isEnabled: true,
+                isActive: false
+            ) {
+                session.showWorkspaceSearch()
+            },
+            PaletteCommand(
+                id: "view.rawSource",
+                category: "View",
+                title: "Toggle Raw Source",
+                keywords: "plain text markdown source line numbers",
+                symbol: "chevron.left.forwardslash.chevron.right",
+                shortcut: "⌥⌘U",
+                isEnabled: hasActiveTab,
+                isActive: session.activeTab?.isShowingRawSource == true
+            ) {
+                onDismiss()
+                session.toggleRawSourceForActiveTab()
+            },
+            PaletteCommand(
+                id: "view.presentation",
+                category: "View",
+                title: "Toggle Presentation / Slides Mode",
+                keywords: "slides deck keynote present",
+                symbol: "play.rectangle",
+                shortcut: "⌥⌘P",
+                isEnabled: hasActiveTab,
+                isActive: session.isPresentationMode
+            ) {
+                onDismiss()
+                session.togglePresentationMode()
+            },
+            PaletteCommand(
+                id: "view.annotations",
+                category: "View",
+                title: "Show Highlights & Notes Sidebar",
+                keywords: "annotations highlights notes",
+                symbol: "highlighter",
+                shortcut: nil,
+                isEnabled: hasActiveTab,
+                isActive: session.isSidebarVisible && session.sidebarMode == .annotations
+            ) {
+                onDismiss()
+                session.sidebarMode = .annotations
+                session.isSidebarVisible = true
             },
             PaletteCommand(
                 id: "view.zoomIn",

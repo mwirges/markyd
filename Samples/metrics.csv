@@ -1,0 +1,6 @@
+Component,Language,BundleSizeKB,Offline,Notes
+MarkydCore,Swift 6,420,Yes,"Core models, file watcher, search, transclusions"
+MarkydApp,SwiftUI + AppKit,980,Yes,"Liquid Glass shell, tabs, overlays"
+MarkydCLI,Swift 6,160,Yes,"File, directory, and stdin launcher"
+MarkydQuickLook,Swift 6,210,Yes,"Sandboxed Finder Quick Look extension"
+WebRenderer,TypeScript,4695,Yes,"markdown-it, KaTeX, highlight.js, Mermaid, CSV/TSV"
