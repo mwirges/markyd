@@ -114,8 +114,18 @@ final class MarkydUITests: XCTestCase {
 
         let stageView = app.descendants(matching: .any)["presentationStageView"]
         XCTAssertTrue(stageView.waitForExistence(timeout: 3), "Expected presentationStageView in Presentation Mode")
+        XCTAssertFalse(rawBtn.exists, "Expected document toolbar chrome to be hidden during Presentation Mode")
+
+        let counter = app.staticTexts["presentationSlideCounter"]
+        XCTAssertTrue(counter.waitForExistence(timeout: 3), "Expected presentationSlideCounter")
+        XCTAssertEqual(counter.value as? String ?? counter.label, "1 / 4")
+
+        app.typeKey(XCUIKeyboardKey.rightArrow, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(counter.value as? String ?? counter.label, "2 / 4")
 
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        XCTAssertTrue(rawBtn.waitForExistence(timeout: 3), "Expected normal document toolbar to return after exiting Presentation Mode")
         XCTAssertFalse(app.descendants(matching: .any)["errorBanner"].exists, "Expected no error banner on slides-demo.md")
     }
 

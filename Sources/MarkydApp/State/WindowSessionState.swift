@@ -716,7 +716,18 @@ public final class WindowSessionState: Identifiable {
 
     public func enterPresentationMode() {
         guard let activeTab else { return }
-        let deck = SlideDeckParser.parseSlides(from: activeTab.document.content)
+        let expandedContent: String
+        if activeTab.document.effectiveKind == .markdown || activeTab.document.effectiveKind == .multiMarkdown {
+            expandedContent = DocumentTransclusionResolver.expand(
+                content: activeTab.document.content,
+                documentURL: activeTab.document.source.fileURL,
+                workspaceRoot: workspaceRoot?.url,
+                wikilinkResolver: wikilinkResolver
+            )
+        } else {
+            expandedContent = activeTab.document.content
+        }
+        let deck = SlideDeckParser.parseSlides(from: expandedContent)
         guard !deck.slides.isEmpty else {
             errorMessage = "No slides found in this document."
             return
@@ -744,6 +755,11 @@ public final class WindowSessionState: Identifiable {
     public func previousSlide() {
         guard currentSlideIndex > 0 else { return }
         currentSlideIndex -= 1
+    }
+
+    public func goToSlide(_ index: Int) {
+        guard let deck = presentationDeck, !deck.slides.isEmpty else { return }
+        currentSlideIndex = max(0, min(deck.slides.count - 1, index))
     }
 
     // MARK: - Annotations

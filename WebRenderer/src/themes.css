@@ -255,18 +255,21 @@ body {
 }
 
 body.is-slide-stage .markyd-document {
-  font-size: calc(22px * var(--font-scale, 1));
-  line-height: 1.5;
-  max-width: 980px;
+  font-size: calc(21px * var(--font-scale, 1));
+  line-height: 1.52;
+  max-width: 960px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 56px clamp(28px, 6vw, 72px) 104px;
+  padding: 40px clamp(28px, 5vw, 64px) 96px;
 }
 
 body.is-slide-stage .markyd-document > :first-child {
-  margin-top: 0;
+  margin-top: auto;
+}
+
+body.is-slide-stage .markyd-document > :last-child {
+  margin-bottom: auto;
 }
 
 body.is-mermaid-stage .markyd-document {

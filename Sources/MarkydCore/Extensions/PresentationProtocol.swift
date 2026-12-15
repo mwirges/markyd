@@ -68,6 +68,7 @@ public enum SlideDeckParser {
             }
         }
 
+        let bodyStartIndex = index
         var slides: [SlideDescriptor] = []
         var currentLines: [String] = []
         var currentStartLine = index + 1
@@ -75,26 +76,13 @@ public enum SlideDeckParser {
         var activeFenceCount = 0
 
         func flushSlide() {
-            let rawMarkdown = currentLines.joined(separator: "\n")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !rawMarkdown.isEmpty else {
-                currentLines = []
-                return
+            if let slide = makeSlide(
+                from: currentLines,
+                index: slides.count,
+                startLine: currentStartLine
+            ) {
+                slides.append(slide)
             }
-
-            let slideIdx = slides.count
-            let extractedTitle = extractSlideTitle(from: currentLines) ?? "Slide \(slideIdx + 1)"
-            let extractedNotes = extractSpeakerNotes(from: currentLines)
-            slides.append(
-                SlideDescriptor(
-                    id: "slide-\(slideIdx + 1)",
-                    index: slideIdx,
-                    title: extractedTitle,
-                    markdown: rawMarkdown,
-                    sourceStartLine: currentStartLine,
-                    notes: extractedNotes
-                )
-            )
             currentLines = []
         }
 
@@ -130,10 +118,98 @@ public enum SlideDeckParser {
 
         flushSlide()
 
+        // Fallback: if the document has no `---` slide dividers, split on `#` / `##` headings
+        // when at least two top/second-level headings exist outside code fences.
+        if slides.count <= 1 {
+            let bodyLines = Array(lines[bodyStartIndex...])
+            let headingSections = splitOnMajorHeadings(bodyLines, baseLineOffset: bodyStartIndex)
+            if headingSections.count >= 2 {
+                var headingSlides: [SlideDescriptor] = []
+                for section in headingSections {
+                    if let slide = makeSlide(
+                        from: section.lines,
+                        index: headingSlides.count,
+                        startLine: section.startLine
+                    ) {
+                        headingSlides.append(slide)
+                    }
+                }
+                if headingSlides.count >= 2 {
+                    slides = headingSlides
+                }
+            }
+        }
+
         if deckTitle == nil {
             deckTitle = slides.first?.title
         }
         return SlideDeckDescriptor(title: deckTitle, slides: slides)
+    }
+
+    private static func makeSlide(
+        from rawLines: [String],
+        index: Int,
+        startLine: Int
+    ) -> SlideDescriptor? {
+        let (cleanedLines, extractedNotes) = extractAndStripSpeakerNotes(from: rawLines)
+        let rawMarkdown = cleanedLines.joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawMarkdown.isEmpty else {
+            return nil
+        }
+
+        let extractedTitle = extractSlideTitle(from: cleanedLines) ?? "Slide \(index + 1)"
+        return SlideDescriptor(
+            id: "slide-\(index + 1)",
+            index: index,
+            title: extractedTitle,
+            markdown: rawMarkdown,
+            sourceStartLine: startLine,
+            notes: extractedNotes
+        )
+    }
+
+    private static func splitOnMajorHeadings(
+        _ lines: [String],
+        baseLineOffset: Int
+    ) -> [(startLine: Int, lines: [String])] {
+        var headingIndices: [Int] = []
+        var activeFenceChar: Character?
+        var activeFenceCount = 0
+
+        for (offset, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let fence = parseFencePrefix(trimmed) {
+                if let current = activeFenceChar {
+                    if fence.char == current && fence.count >= activeFenceCount {
+                        activeFenceChar = nil
+                        activeFenceCount = 0
+                    }
+                } else {
+                    activeFenceChar = fence.char
+                    activeFenceCount = fence.count
+                }
+                continue
+            }
+            guard activeFenceChar == nil else { continue }
+
+            if trimmed.hasPrefix("# ") || trimmed.hasPrefix("## ") {
+                headingIndices.append(offset)
+            }
+        }
+
+        guard headingIndices.count >= 2 else { return [] }
+
+        var sections: [(startLine: Int, lines: [String])] = []
+        for (idx, splitStart) in headingIndices.enumerated() {
+            let sliceStart = idx == 0 ? 0 : splitStart
+            let sliceEnd = (idx + 1 < headingIndices.count) ? headingIndices[idx + 1] : lines.count
+            sections.append((
+                startLine: baseLineOffset + sliceStart + 1,
+                lines: Array(lines[sliceStart..<sliceEnd])
+            ))
+        }
+        return sections
     }
 
     private static func parseFencePrefix(_ trimmed: String) -> (char: Character, count: Int)? {
@@ -158,18 +234,110 @@ public enum SlideDeckParser {
         return nil
     }
 
-    private static func extractSpeakerNotes(from lines: [String]) -> String? {
-        let joined = lines.joined(separator: "\n")
-        if let start = joined.range(of: "<!-- Note:", options: .caseInsensitive),
-           let end = joined[start.upperBound...].range(of: "-->") {
-            let note = joined[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-            return note.isEmpty ? nil : note
+    private static func extractAndStripSpeakerNotes(from lines: [String]) -> (cleanedLines: [String], notes: String?) {
+        var bodyLines = lines
+        var noteParts: [String] = []
+
+        // 1. Split off trailing `???` speaker notes section outside code fences.
+        var activeFenceChar: Character?
+        var activeFenceCount = 0
+        for (idx, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let fence = parseFencePrefix(trimmed) {
+                if let current = activeFenceChar {
+                    if fence.char == current && fence.count >= activeFenceCount {
+                        activeFenceChar = nil
+                        activeFenceCount = 0
+                    }
+                } else {
+                    activeFenceChar = fence.char
+                    activeFenceCount = fence.count
+                }
+                continue
+            }
+            if activeFenceChar == nil && trimmed == "???" {
+                bodyLines = Array(lines[..<idx])
+                let trailingNotes = lines[(idx + 1)...]
+                    .joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trailingNotes.isEmpty {
+                    noteParts.append(trailingNotes)
+                }
+                break
+            }
         }
-        if let separatorIdx = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "???" }) {
-            let noteLines = lines[(separatorIdx + 1)...].joined(separator: "\n")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return noteLines.isEmpty ? nil : noteLines
+
+        // 2. Strip inline/block `<!-- Note: ... -->` comments outside fenced code blocks.
+        var cleanedBody = ""
+        var fenceChar: Character?
+        var fenceCount = 0
+        var nonFenceChunk: [String] = []
+
+        func flushNonFenceChunk() {
+            guard !nonFenceChunk.isEmpty else { return }
+            var chunk = nonFenceChunk.joined(separator: "\n")
+            if let regex = try? NSRegularExpression(
+                pattern: #"<!--\s*Note:\s*([\s\S]*?)-->"#,
+                options: [.caseInsensitive]
+            ) {
+                let matches = regex.matches(in: chunk, range: NSRange(chunk.startIndex..<chunk.endIndex, in: chunk))
+                for match in matches {
+                    if let bodyRange = Range(match.range(at: 1), in: chunk) {
+                        let noteText = String(chunk[bodyRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !noteText.isEmpty {
+                            noteParts.append(noteText)
+                        }
+                    }
+                }
+                chunk = regex.stringByReplacingMatches(
+                    in: chunk,
+                    options: [],
+                    range: NSRange(chunk.startIndex..<chunk.endIndex, in: chunk),
+                    withTemplate: ""
+                )
+            }
+            if !cleanedBody.isEmpty { cleanedBody += "\n" }
+            cleanedBody += chunk
+            nonFenceChunk.removeAll()
         }
-        return nil
+
+        for line in bodyLines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let fence = parseFencePrefix(trimmed) {
+                if let current = fenceChar {
+                    if fence.char == current && fence.count >= fenceCount {
+                        fenceChar = nil
+                        fenceCount = 0
+                    }
+                    if !cleanedBody.isEmpty { cleanedBody += "\n" }
+                    cleanedBody += line
+                } else {
+                    flushNonFenceChunk()
+                    fenceChar = fence.char
+                    fenceCount = fence.count
+                    if !cleanedBody.isEmpty { cleanedBody += "\n" }
+                    cleanedBody += line
+                }
+                continue
+            }
+
+            if fenceChar != nil {
+                if !cleanedBody.isEmpty { cleanedBody += "\n" }
+                cleanedBody += line
+            } else {
+                nonFenceChunk.append(line)
+            }
+        }
+        flushNonFenceChunk()
+
+        let combinedNotes = noteParts
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+
+        return (
+            cleanedLines: cleanedBody.components(separatedBy: "\n"),
+            notes: combinedNotes.isEmpty ? nil : combinedNotes
+        )
     }
 }

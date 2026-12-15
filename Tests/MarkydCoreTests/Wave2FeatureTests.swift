@@ -107,4 +107,51 @@ final class Wave2FeatureTests: XCTestCase {
         XCTAssertNil(decoded.customCSSPath)
         XCTAssertNil(decoded.preferredEditorApp)
     }
+
+    func testSlideDeckParserStripsSpeakerNotesAndFallsBackToMajorHeadings() {
+        let deckWithNotes = SlideDeckParser.parseSlides(from: """
+        # Slide 1
+        Visible body 1
+
+        <!-- Note: Secret presenter note 1 -->
+
+        ---
+
+        ## Slide 2
+        Visible body 2
+
+        ???
+        Secret presenter note 2
+        """)
+        XCTAssertEqual(deckWithNotes.slides.count, 2)
+        XCTAssertFalse(deckWithNotes.slides[0].markdown.contains("Secret presenter note 1"))
+        XCTAssertEqual(deckWithNotes.slides[0].notes, "Secret presenter note 1")
+        XCTAssertFalse(deckWithNotes.slides[1].markdown.contains("???"))
+        XCTAssertFalse(deckWithNotes.slides[1].markdown.contains("Secret presenter note 2"))
+        XCTAssertEqual(deckWithNotes.slides[1].notes, "Secret presenter note 2")
+
+        // Regular Markdown without --- separators splits on # / ## headings
+        let regularDoc = SlideDeckParser.parseSlides(from: """
+        Preamble line.
+
+        # Intro
+        Intro text.
+
+        ```markdown
+        # Not a slide heading inside code fence
+        ```
+
+        ## Architecture
+        Arch details.
+
+        ### Subheading stays on same slide
+        More details.
+        """)
+        XCTAssertEqual(regularDoc.slides.count, 2)
+        XCTAssertEqual(regularDoc.slides[0].title, "Intro")
+        XCTAssertTrue(regularDoc.slides[0].markdown.contains("Preamble line."))
+        XCTAssertTrue(regularDoc.slides[0].markdown.contains("# Not a slide heading inside code fence"))
+        XCTAssertEqual(regularDoc.slides[1].title, "Architecture")
+        XCTAssertTrue(regularDoc.slides[1].markdown.contains("### Subheading stays on same slide"))
+    }
 }

@@ -51,91 +51,6 @@ public struct GlassWindowRoot: View {
             }
             .frame(width: 0, height: 0)
 
-            HStack(spacing: 0) {
-                if session.isSidebarVisible {
-                    SidebarContainerView(
-                        mode: $session.sidebarMode,
-                        tocItems: session.activeTab?.tocItems ?? [],
-                        activeHeadingID: session.activeTab?.activeHeadingID,
-                        workspaceRoot: session.workspaceRoot,
-                        activeFileURL: session.activeTab?.document.source.fileURL,
-                        annotations: session.activeTab?.annotations ?? [],
-                        selectedAnnotationID: session.activeTab?.selectedAnnotationID,
-                        onSelectHeading: { headingID in
-                            session.scrollToHeading(headingID)
-                        },
-                        onSelectFile: { url, newTab in
-                            session.openFileURL(url, inNewTab: newTab)
-                        },
-                        onOpenFolder: {
-                            appState.presentOpenFolderPanel(in: session)
-                        },
-                        onRefreshFolder: {
-                            session.refreshWorkspace()
-                        },
-                        onSelectAnnotation: { anchor in
-                            session.selectAnnotation(anchor)
-                        },
-                        onUpdateAnnotationNote: { id, note in
-                            session.updateAnnotationNote(id: id, note: note)
-                        },
-                        onDeleteAnnotation: { id in
-                            session.deleteAnnotation(id: id)
-                        }
-                    )
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-                }
-
-                mainViewport
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .animation(.snappy(duration: 0.22), value: session.isSidebarVisible)
-
-            if session.isQuickFilePickerVisible {
-                QuickFilePickerOverlay(
-                    currentDirectoryURL: Binding(
-                        get: { session.quickPickerDirectoryURL ?? session.defaultQuickPickerDirectoryURL },
-                        set: { session.quickPickerDirectoryURL = $0 }
-                    ),
-                    onOpenFile: { url, newTab in
-                        session.openURL(url, inNewTab: newTab)
-                    },
-                    onDismiss: {
-                        session.dismissAllOverlays()
-                    }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-            }
-
-            if session.isCommandPaletteVisible {
-                CommandPaletteOverlay(
-                    appState: appState,
-                    session: session,
-                    onDismiss: {
-                        session.dismissAllOverlays()
-                    }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-            }
-
-            if session.isWorkspaceSearchVisible {
-                WorkspaceSearchOverlay(
-                    rootURL: session.workspaceRoot?.url ?? session.defaultQuickPickerDirectoryURL,
-                    onSelectMatch: { match, newTab in
-                        session.dismissAllOverlays()
-                        session.openFileURL(
-                            match.fileURL,
-                            inNewTab: newTab,
-                            initialScrollLine: match.lineNumber
-                        )
-                    },
-                    onDismiss: {
-                        session.dismissAllOverlays()
-                    }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-            }
-
             if session.isPresentationMode,
                let deck = session.presentationDeck,
                let activeTab = session.activeTab {
@@ -149,10 +64,96 @@ public struct GlassWindowRoot: View {
                     webEnvironment: appState.webEnvironment,
                     onNext: { session.nextSlide() },
                     onPrevious: { session.previousSlide() },
+                    onGoToSlide: { session.goToSlide($0) },
                     onToggleNotes: { session.showSpeakerNotes.toggle() },
                     onExit: { session.exitPresentationMode() }
                 )
                 .transition(.opacity)
+            } else {
+                HStack(spacing: 0) {
+                    if session.isSidebarVisible {
+                        SidebarContainerView(
+                            mode: $session.sidebarMode,
+                            tocItems: session.activeTab?.tocItems ?? [],
+                            activeHeadingID: session.activeTab?.activeHeadingID,
+                            workspaceRoot: session.workspaceRoot,
+                            activeFileURL: session.activeTab?.document.source.fileURL,
+                            annotations: session.activeTab?.annotations ?? [],
+                            selectedAnnotationID: session.activeTab?.selectedAnnotationID,
+                            onSelectHeading: { headingID in
+                                session.scrollToHeading(headingID)
+                            },
+                            onSelectFile: { url, newTab in
+                                session.openFileURL(url, inNewTab: newTab)
+                            },
+                            onOpenFolder: {
+                                appState.presentOpenFolderPanel(in: session)
+                            },
+                            onRefreshFolder: {
+                                session.refreshWorkspace()
+                            },
+                            onSelectAnnotation: { anchor in
+                                session.selectAnnotation(anchor)
+                            },
+                            onUpdateAnnotationNote: { id, note in
+                                session.updateAnnotationNote(id: id, note: note)
+                            },
+                            onDeleteAnnotation: { id in
+                                session.deleteAnnotation(id: id)
+                            }
+                        )
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+
+                    mainViewport
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .animation(.snappy(duration: 0.22), value: session.isSidebarVisible)
+
+                if session.isQuickFilePickerVisible {
+                    QuickFilePickerOverlay(
+                        currentDirectoryURL: Binding(
+                            get: { session.quickPickerDirectoryURL ?? session.defaultQuickPickerDirectoryURL },
+                            set: { session.quickPickerDirectoryURL = $0 }
+                        ),
+                        onOpenFile: { url, newTab in
+                            session.openURL(url, inNewTab: newTab)
+                        },
+                        onDismiss: {
+                            session.dismissAllOverlays()
+                        }
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                }
+
+                if session.isCommandPaletteVisible {
+                    CommandPaletteOverlay(
+                        appState: appState,
+                        session: session,
+                        onDismiss: {
+                            session.dismissAllOverlays()
+                        }
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                }
+
+                if session.isWorkspaceSearchVisible {
+                    WorkspaceSearchOverlay(
+                        rootURL: session.workspaceRoot?.url ?? session.defaultQuickPickerDirectoryURL,
+                        onSelectMatch: { match, newTab in
+                            session.dismissAllOverlays()
+                            session.openFileURL(
+                                match.fileURL,
+                                inNewTab: newTab,
+                                initialScrollLine: match.lineNumber
+                            )
+                        },
+                        onDismiss: {
+                            session.dismissAllOverlays()
+                        }
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                }
             }
         }
         .animation(.snappy(duration: 0.16), value: session.isQuickFilePickerVisible)
@@ -186,11 +187,7 @@ public struct GlassWindowRoot: View {
     private var mainViewport: some View {
         ZStack(alignment: .top) {
             if let activeTab = session.activeTab {
-                ZStack {
-                    MarkdownWebView(controller: activeTab.webController)
-                        .opacity(activeTab.isShowingRawSource ? 0 : 1)
-                        .allowsHitTesting(!activeTab.isShowingRawSource)
-
+                Group {
                     if activeTab.isShowingRawSource {
                         RawSourceView(
                             document: activeTab.document,
@@ -202,6 +199,8 @@ public struct GlassWindowRoot: View {
                             }
                         )
                         .padding(.top, 8)
+                    } else {
+                        MarkdownWebView(controller: activeTab.webController)
                     }
                 }
                 .padding(.top, session.tabs.count > 1 ? 84 : 52)

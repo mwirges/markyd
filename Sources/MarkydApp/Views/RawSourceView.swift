@@ -37,29 +37,32 @@ public struct RawSourceView: View {
             headerBar
             Divider().opacity(0.45)
 
-            ScrollView([.vertical, .horizontal]) {
-                LazyVStack(alignment: .leading, spacing: 2) {
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 3) {
                     ForEach(indexedLines, id: \.number) { line in
                         HStack(alignment: .firstTextBaseline, spacing: 14) {
                             Text("\(line.number)")
                                 .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
                                 .foregroundStyle(.tertiary)
-                                .frame(minWidth: 42, alignment: .trailing)
+                                .frame(width: 44, alignment: .trailing)
 
                             Text(line.text.isEmpty ? " " : line.text)
                                 .font(.system(size: 13, design: .monospaced))
                                 .foregroundStyle(.primary)
-                                .textSelection(.enabled)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 1)
                     }
                 }
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 14)
             }
         }
-        .frame(maxWidth: 960, maxHeight: .infinity)
+        .frame(maxWidth: 1040, maxHeight: .infinity)
         .liquidGlassSurface(cornerRadius: 16)
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
