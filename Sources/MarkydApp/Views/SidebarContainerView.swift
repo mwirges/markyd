@@ -61,7 +61,7 @@ public struct SidebarContainerView: View {
     public var body: some View {
         VStack(spacing: 10) {
             modeSwitcher
-                .padding(.top, 42)
+                .padding(.top, 10)
                 .padding(.horizontal, 10)
 
             switch mode {

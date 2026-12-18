@@ -42,22 +42,22 @@ public struct GlassWindowConfigurator: NSViewRepresentable {
     }
 
     private static func configure(window: NSWindow, appearance: AppearanceMode, title: String) {
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.styleMask.insert(.fullSizeContentView)
-        window.isMovableByWindowBackground = false
-        window.tabbingMode = .preferred
-        window.title = title
+        if window.title != title {
+            window.title = title
+        }
 
+        let targetAppearance: NSAppearance?
         switch appearance {
         case .system:
-            window.appearance = nil
+            targetAppearance = nil
         case .light:
-            window.appearance = NSAppearance(named: .aqua)
+            targetAppearance = NSAppearance(named: .aqua)
         case .dark:
-            window.appearance = NSAppearance(named: .darkAqua)
+            targetAppearance = NSAppearance(named: .darkAqua)
+        }
+
+        if window.appearance?.name != targetAppearance?.name {
+            window.appearance = targetAppearance
         }
     }
 }

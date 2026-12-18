@@ -370,6 +370,21 @@ public final class WindowSessionState: Identifiable {
         }
     }
 
+    public var canDetachTabToNewWindow: Bool {
+        tabs.count > 1 || workspaceRoot != nil
+    }
+
+    public func closeOtherTabs(keeping tabID: UUID) {
+        guard tabs.contains(where: { $0.id == tabID }) else { return }
+        let tabsToClose = tabs.filter { $0.id != tabID }
+        for tab in tabsToClose {
+            tab.cleanup(appState: appState)
+        }
+        tabs.removeAll { $0.id != tabID }
+        activeTabID = tabID
+        appState.scheduleSessionSave()
+    }
+
     public func closeActiveTabOrWindow() {
         if tabs.count > 1, let activeTabID {
             closeTab(activeTabID)
@@ -378,6 +393,119 @@ public final class WindowSessionState: Identifiable {
         } else if let activeTabID {
             closeTab(activeTabID)
         }
+    }
+
+    /// Removes a tab from this window WITHOUT tearing down its `WKWebView`, scheme token,
+    /// or CLI wait sentinel so it can be attached live to another window.
+    public func detachTab(_ tabID: UUID) -> DocumentTabState? {
+        guard let index = tabs.firstIndex(where: { $0.id == tabID }) else { return nil }
+        let detached = tabs.remove(at: index)
+        detached.stopWatching()
+        detached.webController.webView.removeFromSuperview()
+
+        if activeTabID == tabID {
+            if tabs.isEmpty {
+                activeTabID = nil
+                isFindBarVisible = false
+                findQuery = ""
+                findActiveIndex = 0
+                findTotalCount = 0
+                if isPresentationMode {
+                    exitPresentationMode()
+                }
+            } else {
+                let nextIndex = min(index, tabs.count - 1)
+                activeTabID = tabs[nextIndex].id
+                if isFindBarVisible, !findQuery.isEmpty {
+                    activeTab?.webController.findInPage(query: findQuery, forward: true)
+                } else {
+                    findActiveIndex = 0
+                    findTotalCount = 0
+                }
+            }
+        }
+
+        appState.scheduleSessionSave()
+        return detached
+    }
+
+    /// Attaches a previously detached live tab into this window, deduplicating by standardized file URL.
+    public func attachExistingTab(
+        _ tab: DocumentTabState,
+        at insertionIndex: Int? = nil,
+        activate: Bool = true
+    ) {
+        if case .file(let incomingURL) = tab.document.source {
+            let standardized = incomingURL.standardizedFileURL
+            if let existing = tabs.first(where: { candidate in
+                if case .file(let candidateURL) = candidate.document.source {
+                    return candidateURL.standardizedFileURL == standardized
+                }
+                return false
+            }) {
+                if existing.id != tab.id {
+                    tab.cleanup(appState: appState)
+                }
+                if activate && isPresentationMode {
+                    exitPresentationMode()
+                }
+                selectTab(existing.id)
+                appState.scheduleSessionSave()
+                return
+            }
+        }
+
+        if tabs.contains(where: { $0.id == tab.id }) {
+            if activate {
+                if isPresentationMode {
+                    exitPresentationMode()
+                }
+                selectTab(tab.id)
+            }
+            return
+        }
+
+        if let insertionIndex {
+            let clamped = max(0, min(insertionIndex, tabs.count))
+            tabs.insert(tab, at: clamped)
+        } else {
+            tabs.append(tab)
+        }
+
+        wireWebCallbacks(for: tab)
+        tab.startWatchingIfNeeded(enabled: appState.renderOptions.liveReloadEnabled) { [weak self, weak tab] in
+            guard let self, let tab else { return }
+            self.reloadTab(tab, preserveScroll: true, showPulse: true)
+        }
+
+        if activate || activeTabID == nil {
+            if isPresentationMode {
+                exitPresentationMode()
+            }
+            activeTabID = tab.id
+            if isFindBarVisible, !findQuery.isEmpty {
+                tab.webController.findInPage(query: findQuery, forward: true)
+            } else {
+                findActiveIndex = 0
+                findTotalCount = 0
+            }
+            Task { @MainActor [weak self] in
+                self?.focusActiveWebViewIfUnobstructed()
+            }
+        }
+
+        appState.scheduleSessionSave()
+    }
+
+    /// Reorders a tab within this window to `targetIndex` (clamped to valid tab indices).
+    public func reorderTab(_ tabID: UUID, toIndex targetIndex: Int) {
+        guard let currentIndex = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        let clampedTarget = max(0, min(targetIndex, tabs.count - 1))
+        guard currentIndex != clampedTarget else { return }
+
+        let moved = tabs.remove(at: currentIndex)
+        tabs.insert(moved, at: clampedTarget)
+        appState.scheduleSessionSave()
     }
 
     private func appendAndActivateTab(

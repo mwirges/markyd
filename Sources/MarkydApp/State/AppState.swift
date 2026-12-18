@@ -83,16 +83,22 @@ public final class AppState {
             .focusedSceneValue(\.windowSession, session)
         let hostingController = NSHostingController(rootView: rootView)
 
-        let window = NSWindow(contentViewController: hostingController)
-        window.setContentSize(NSSize(width: 1040, height: 740))
-        window.minSize = NSSize(width: 760, height: 540)
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 740),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.tabbingMode = .preferred
+        window.isMovableByWindowBackground = false
+        window.tabbingMode = .disallowed
         window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 760, height: 540)
+        window.contentViewController = hostingController
+        window.setContentSize(NSSize(width: 1040, height: 740))
         window.center()
 
         session.attachWindow(window)

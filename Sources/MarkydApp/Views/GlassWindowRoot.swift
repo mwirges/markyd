@@ -13,6 +13,9 @@ public struct GlassWindowRoot: View {
 
     @Environment(\.controlActiveState) private var controlActiveState
     @State private var isDropTargeted = false
+    @State private var isTabWindowDropTargeted = false
+    @State private var stripDropInsertionIndex: Int?
+    @State private var tabFrames: [UUID: CGRect] = [:]
     @State private var keyMonitor: Any?
     @State private var lastGKeyTimestamp: TimeInterval = 0
 
@@ -154,17 +157,45 @@ public struct GlassWindowRoot: View {
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
+
+                TabWindowDropOverlay(
+                    sessionID: session.id,
+                    onDropTargetChanged: { targeted in
+                        isTabWindowDropTargeted = targeted
+                    },
+                    onDropTab: { payload in
+                        appState.moveTab(
+                            tabID: payload.tabID,
+                            from: payload.sourceSessionID,
+                            to: session.id,
+                            at: nil
+                        )
+                    }
+                )
+                .ignoresSafeArea()
+
+                if isTabWindowDropTargeted {
+                    tabWindowDropHighlight
+                        .transition(.opacity)
+                }
             }
         }
         .animation(.snappy(duration: 0.16), value: session.isQuickFilePickerVisible)
         .animation(.snappy(duration: 0.16), value: session.isCommandPaletteVisible)
         .animation(.snappy(duration: 0.16), value: session.isWorkspaceSearchVisible)
         .animation(.snappy(duration: 0.18), value: session.isPresentationMode)
+        .animation(.easeInOut(duration: 0.14), value: isTabWindowDropTargeted)
         .frame(minWidth: 760, minHeight: 540)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop(providers:))
         .onChange(of: controlActiveState) { _, newState in
             if newState == .key {
                 appState.noteFocusedWindow(session)
+            }
+        }
+        .onChange(of: TabDragCoordinator.shared.isDragging) { _, isDragging in
+            if !isDragging {
+                isTabWindowDropTargeted = false
+                stripDropInsertionIndex = nil
             }
         }
         .onAppear {
@@ -201,6 +232,7 @@ public struct GlassWindowRoot: View {
                         .padding(.top, 8)
                     } else {
                         MarkdownWebView(controller: activeTab.webController)
+                            .id(activeTab.id)
                     }
                 }
                 .padding(.top, session.tabs.count > 1 ? 84 : 52)
@@ -280,7 +312,7 @@ public struct GlassWindowRoot: View {
                 rightToolbarPill
             }
             .padding(.top, 10)
-            .padding(.leading, session.isSidebarVisible ? 12 : 78)
+            .padding(.leading, session.isSidebarVisible ? 12 : 14)
             .padding(.trailing, 14)
         }
     }
@@ -370,39 +402,66 @@ public struct GlassWindowRoot: View {
     }
 
     private func documentBreadcrumbPill(for tab: DocumentTabState) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbolName(for: tab.document.effectiveKind))
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.secondary)
+        let isSingleTab = session.tabs.count == 1
+        let isBeingDragged = isSingleTab && TabDragCoordinator.shared.activeDrag?.tabID == tab.id
 
-            if let parentName = parentFolderLabel(for: tab.document.source) {
-                Text(parentName)
-                    .font(.system(size: 12))
+        return HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: symbolName(for: tab.document.effectiveKind))
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Text("/")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            }
 
-            Text(tab.document.source.displayTitle)
-                .font(.system(size: 12.5, weight: .semibold))
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            if tab.showUpdatedPulse {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(.green)
-                        .frame(width: 6, height: 6)
-                    Text("Updated")
-                        .font(.system(size: 10.5, weight: .semibold))
+                if let parentName = parentFolderLabel(for: tab.document.source) {
+                    Text(parentName)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Text("/")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
                 }
-                .foregroundStyle(.green)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(Color.green.opacity(0.14)))
-                .transition(.scale.combined(with: .opacity))
+
+                Text(tab.document.source.displayTitle)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if tab.showUpdatedPulse {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(.green)
+                            .frame(width: 6, height: 6)
+                        Text("Updated")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .foregroundStyle(.green)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.green.opacity(0.14)))
+                    .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .contentShape(Rectangle())
+            .overlay {
+                if isSingleTab {
+                    TabDragSourceOverlay(
+                        sessionID: session.id,
+                        tabID: tab.id,
+                        title: tab.document.source.displayTitle,
+                        symbolName: symbolName(for: tab.document.effectiveKind),
+                        isSelected: true,
+                        onClick: {
+                            session.selectTab(tab.id)
+                        },
+                        onTearOff: { screenPoint in
+                            appState.detachTabToNewWindow(
+                                tabID: tab.id,
+                                from: session.id,
+                                at: screenPoint
+                            )
+                        }
+                    )
+                }
             }
 
             if showModeOverridePill {
@@ -430,7 +489,12 @@ public struct GlassWindowRoot: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .liquidGlassPill()
+        .opacity(isBeingDragged ? 0.45 : 1.0)
+        .contextMenu {
+            tabContextMenu(for: tab)
+        }
         .animation(.easeInOut(duration: 0.2), value: tab.showUpdatedPulse)
+        .animation(.easeInOut(duration: 0.14), value: isBeingDragged)
     }
 
     private var rightToolbarPill: some View {
@@ -533,61 +597,221 @@ public struct GlassWindowRoot: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(session.tabs) { tab in
-                    let isSelected = tab.id == session.activeTab?.id
-                    HStack(spacing: 6) {
-                        Button {
-                            session.selectTab(tab.id)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: symbolName(for: tab.document.effectiveKind))
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-
-                                Text(tab.document.source.displayTitle)
-                                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
-                                    .lineLimit(1)
-
-                                if tab.showUpdatedPulse {
-                                    Circle()
-                                        .fill(.green)
-                                        .frame(width: 5.5, height: 5.5)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            session.closeTab(tab.id)
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 15, height: 15)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Close Tab (⌘W)")
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background {
-                        if isSelected {
-                            Capsule()
-                                .fill(Color.accentColor.opacity(0.18))
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(Color.accentColor.opacity(0.36), lineWidth: 0.75)
-                                )
-                        } else {
-                            Capsule()
-                                .fill(Color.primary.opacity(0.05))
-                        }
-                    }
+                    tabPill(for: tab)
                 }
             }
             .padding(.horizontal, 14)
         }
+        .coordinateSpace(name: "tabStripOverlay")
+        .overlay(alignment: .leading) {
+            if let insertionIndex = stripDropInsertionIndex,
+               let indicatorX = insertionIndicatorX(for: insertionIndex) {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 2.5, height: 22)
+                    .shadow(color: Color.accentColor.opacity(0.45), radius: 3)
+                    .offset(x: indicatorX - 1.25)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .clipped()
+        .overlay {
+            TabStripDropOverlay(
+                sessionID: session.id,
+                orderedTabIDs: session.tabs.map(\.id),
+                tabFrames: tabFrames,
+                onInsertionIndexChanged: { newIndex in
+                    stripDropInsertionIndex = newIndex
+                },
+                onDropTab: { payload, insertionIndex in
+                    appState.moveTab(
+                        tabID: payload.tabID,
+                        from: payload.sourceSessionID,
+                        to: session.id,
+                        at: insertionIndex
+                    )
+                }
+            )
+        }
+        .onChange(of: session.tabs.map(\.id)) { _, validIDs in
+            let validSet = Set(validIDs)
+            tabFrames = tabFrames.filter { validSet.contains($0.key) }
+        }
+        .animation(.easeInOut(duration: 0.12), value: stripDropInsertionIndex)
+    }
+
+    private func tabPill(for tab: DocumentTabState) -> some View {
+        let isSelected = tab.id == session.activeTab?.id
+        let isBeingDragged = TabDragCoordinator.shared.activeDrag?.tabID == tab.id
+
+        return HStack(spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: symbolName(for: tab.document.effectiveKind))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+
+                Text(tab.document.source.displayTitle)
+                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                    .lineLimit(1)
+
+                if tab.showUpdatedPulse {
+                    Circle()
+                        .fill(.green)
+                        .frame(width: 5.5, height: 5.5)
+                }
+            }
+            .padding(.leading, 10)
+            .padding(.trailing, 2)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .overlay {
+                TabDragSourceOverlay(
+                    sessionID: session.id,
+                    tabID: tab.id,
+                    title: tab.document.source.displayTitle,
+                    symbolName: symbolName(for: tab.document.effectiveKind),
+                    isSelected: isSelected,
+                    onClick: {
+                        session.selectTab(tab.id)
+                    },
+                    onTearOff: { screenPoint in
+                        appState.detachTabToNewWindow(
+                            tabID: tab.id,
+                            from: session.id,
+                            at: screenPoint
+                        )
+                    }
+                )
+            }
+
+            Button {
+                session.closeTab(tab.id)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 15, height: 15)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 8)
+            .help("Close Tab (⌘W)")
+        }
+        .background {
+            if isSelected {
+                Capsule()
+                    .fill(Color.accentColor.opacity(0.18))
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color.accentColor.opacity(0.36), lineWidth: 0.75)
+                    )
+            } else {
+                Capsule()
+                    .fill(Color.primary.opacity(0.05))
+            }
+        }
+        .opacity(isBeingDragged ? 0.45 : 1.0)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named("tabStripOverlay"))
+        } action: { newFrame in
+            tabFrames[tab.id] = newFrame
+        }
+        .contextMenu {
+            tabContextMenu(for: tab)
+        }
+        .animation(.easeInOut(duration: 0.14), value: isBeingDragged)
+    }
+
+    @ViewBuilder
+    private func tabContextMenu(for tab: DocumentTabState) -> some View {
+        Button("Move Tab to New Window") {
+            appState.detachTabToNewWindow(tabID: tab.id, from: session.id, at: nil)
+        }
+        .disabled(!session.canDetachTabToNewWindow)
+
+        let otherWindows = appState.windows.filter { $0.id != session.id }
+        if !otherWindows.isEmpty {
+            Menu("Move Tab to Window") {
+                ForEach(Array(otherWindows.enumerated()), id: \.element.id) { index, targetSession in
+                    Button(windowMenuLabel(for: targetSession, fallbackIndex: index + 1)) {
+                        _ = appState.moveTab(
+                            tabID: tab.id,
+                            from: session.id,
+                            to: targetSession.id,
+                            at: nil
+                        )
+                    }
+                }
+            }
+        }
+
+        Divider()
+
+        Button("Close Tab") {
+            session.closeTab(tab.id)
+        }
+
+        Button("Close Other Tabs") {
+            session.closeOtherTabs(keeping: tab.id)
+        }
+        .disabled(session.tabs.count <= 1)
+    }
+
+    private func windowMenuLabel(for targetSession: WindowSessionState, fallbackIndex: Int) -> String {
+        if targetSession.tabs.count > 1 {
+            return "\(targetSession.windowTitle) (\(targetSession.tabs.count) tabs)"
+        }
+        if targetSession.activeTab != nil || targetSession.workspaceRoot != nil {
+            return targetSession.windowTitle
+        }
+        return "Window \(fallbackIndex) (Empty)"
+    }
+
+    private func insertionIndicatorX(for insertionIndex: Int) -> CGFloat? {
+        guard !session.tabs.isEmpty else { return nil }
+        if insertionIndex <= 0 {
+            guard let firstFrame = tabFrames[session.tabs[0].id] else { return nil }
+            return max(6, firstFrame.minX - 4)
+        }
+        if insertionIndex >= session.tabs.count {
+            guard let lastFrame = tabFrames[session.tabs[session.tabs.count - 1].id] else { return nil }
+            return lastFrame.maxX + 4
+        }
+        let prevFrame = tabFrames[session.tabs[insertionIndex - 1].id]
+        let nextFrame = tabFrames[session.tabs[insertionIndex].id]
+        if let prevFrame, let nextFrame {
+            return (prevFrame.maxX + nextFrame.minX) * 0.5
+        }
+        if let nextFrame {
+            return nextFrame.minX - 3
+        }
+        if let prevFrame {
+            return prevFrame.maxX + 3
+        }
+        return nil
+    }
+
+    private var tabWindowDropHighlight: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.accentColor.opacity(0.06))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 2.5)
+                )
+                .padding(4)
+
+            Label("Drop to Move Tab Here", systemImage: "rectangle.stack.badge.plus")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .liquidGlassPill()
+                .padding(.top, session.tabs.count > 1 ? 92 : 58)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     private func errorBanner(_ message: String) -> some View {

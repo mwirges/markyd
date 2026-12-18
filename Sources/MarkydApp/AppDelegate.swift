@@ -4,11 +4,11 @@ import MarkydCore
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationWillFinishLaunching(_ notification: Notification) {
-        NSWindow.allowsAutomaticWindowTabbing = true
+        NSWindow.allowsAutomaticWindowTabbing = false
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        NSWindow.allowsAutomaticWindowTabbing = true
+        NSWindow.allowsAutomaticWindowTabbing = false
         AppState.shared.refreshCLIStatus()
 
         let args = ProcessInfo.processInfo.arguments
