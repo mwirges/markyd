@@ -86,7 +86,10 @@ private struct MarkydCommands: Commands {
             Button("Reveal in Finder") {
                 targetSession?.revealActiveDocumentInFinder()
             }
-            .disabled(targetSession?.activeTab == nil && targetSession?.workspaceRoot == nil)
+            .disabled(
+                targetSession?.activeTab?.document.source.revealableFileURL == nil
+                    && (targetSession?.workspaceRoots.isEmpty ?? true)
+            )
 
             Button("Open in External Editor") {
                 targetSession?.openActiveDocumentInExternalEditor()

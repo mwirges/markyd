@@ -89,7 +89,19 @@ public final class WindowSessionState: Identifiable {
     public var activeTabID: UUID?
     public var isSidebarVisible: Bool = false
     public var sidebarMode: SidebarMode = .outline
-    public var workspaceRoot: WorkspaceNode?
+    public var workspaceRoots: [WorkspaceNode] = []
+
+    public var workspaceRoot: WorkspaceNode? {
+        workspaceRoots.first
+    }
+
+    public var workspaceRootURLs: [URL] {
+        workspaceRoots.map(\.url)
+    }
+
+    public var hasWorkspaceFolders: Bool {
+        !workspaceRoots.isEmpty
+    }
 
     public var isFindBarVisible: Bool = false
     public var findQuery: String = ""
@@ -149,8 +161,11 @@ public final class WindowSessionState: Identifiable {
         if let activeTab {
             return activeTab.document.source.displayTitle
         }
-        if let workspaceRoot {
-            return workspaceRoot.name
+        if workspaceRoots.count == 1 {
+            return workspaceRoots[0].name
+        }
+        if workspaceRoots.count > 1 {
+            return "\(workspaceRoots[0].name) (+\(workspaceRoots.count - 1))"
         }
         return "Markyd"
     }
@@ -282,21 +297,58 @@ public final class WindowSessionState: Identifiable {
     }
 
     public func openFolderURL(_ url: URL) {
-        let standardized = url.standardizedFileURL
-        let rootNode = WorkspaceNode.scanDirectory(standardized)
-        workspaceRoot = rootNode
+        openFolderURLs([url])
+    }
+
+    public func openFolderURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+
+        var firstAddedNode: WorkspaceNode?
+        for url in urls {
+            let standardized = url.standardizedFileURL
+            let rootNode = WorkspaceNode.scanDirectory(standardized)
+            if let existingIndex = workspaceRoots.firstIndex(where: { $0.url.standardizedFileURL == standardized }) {
+                workspaceRoots[existingIndex] = rootNode
+            } else {
+                workspaceRoots.append(rootNode)
+                if firstAddedNode == nil {
+                    firstAddedNode = rootNode
+                }
+            }
+            appState.addRecentURL(standardized)
+        }
+
         sidebarMode = .files
         isSidebarVisible = true
-        appState.addRecentURL(standardized)
+        appState.scheduleSessionSave()
 
-        if tabs.isEmpty, let firstFile = firstMarkdownFile(in: rootNode) {
-            openFileURL(firstFile, inNewTab: true)
+        if tabs.isEmpty {
+            let candidateNodes = firstAddedNode.map { [$0] } ?? workspaceRoots
+            for node in candidateNodes {
+                if let firstFile = firstMarkdownFile(in: node) {
+                    openFileURL(firstFile, inNewTab: true)
+                    break
+                }
+            }
         }
     }
 
+    public func removeFolderURL(_ url: URL) {
+        let standardized = url.standardizedFileURL
+        workspaceRoots.removeAll { $0.url.standardizedFileURL == standardized }
+        appState.scheduleSessionSave()
+    }
+
+    public func refreshFolderURL(_ url: URL) {
+        let standardized = url.standardizedFileURL
+        guard let index = workspaceRoots.firstIndex(where: { $0.url.standardizedFileURL == standardized }) else {
+            return
+        }
+        workspaceRoots[index] = WorkspaceNode.scanDirectory(standardized)
+    }
+
     public func refreshWorkspace() {
-        guard let currentRoot = workspaceRoot?.url else { return }
-        workspaceRoot = WorkspaceNode.scanDirectory(currentRoot)
+        workspaceRoots = workspaceRoots.map { WorkspaceNode.scanDirectory($0.url) }
     }
 
     private func firstMarkdownFile(in node: WorkspaceNode) -> URL? {
@@ -371,7 +423,7 @@ public final class WindowSessionState: Identifiable {
     }
 
     public var canDetachTabToNewWindow: Bool {
-        tabs.count > 1 || workspaceRoot != nil
+        tabs.count > 1 || !workspaceRoots.isEmpty
     }
 
     public func closeOtherTabs(keeping tabID: UUID) {
@@ -616,7 +668,7 @@ public final class WindowSessionState: Identifiable {
             tab.tocItems = items
             if self.activeTabID == tab.id,
                !items.isEmpty,
-               self.workspaceRoot == nil,
+               self.workspaceRoots.isEmpty,
                self.tabs.count == 1,
                !self.isSidebarVisible {
                 // Keep outline effortlessly accessible when doc has structured headings.
@@ -673,6 +725,15 @@ public final class WindowSessionState: Identifiable {
             guard let self, let tab else { return }
             self.appState.recordReadingPosition(scrollY, for: tab.document.source)
         }
+
+        tab.webController.canRevealInFinder = { [weak tab] in
+            tab?.document.source.revealableFileURL != nil
+        }
+
+        tab.webController.onRevealInFinder = { [weak self, weak tab] in
+            guard let self, let url = tab?.document.source.revealableFileURL else { return }
+            self.revealURLInFinder(url)
+        }
     }
 
     private func handleWebLink(href: String, kind: WebLinkKind, newTab: Bool, from tab: DocumentTabState) {
@@ -683,7 +744,6 @@ public final class WindowSessionState: Identifiable {
             }
 
         case .localDocument:
-            let baseDir = tab.document.source.baseDirectoryURL ?? workspaceRoot?.url
             let fragment = DefaultWorkspaceWikilinkResolver.extractFragment(from: href)
             let pathWithoutFragment = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? href
             if pathWithoutFragment.isEmpty, let fragment {
@@ -693,13 +753,28 @@ public final class WindowSessionState: Identifiable {
                 tab.webController.scrollToHeading(id: fragment)
                 return
             }
-            if let resolved = LocalAssetSchemeHandler.resolveLocalPath(pathWithoutFragment, baseDirectory: baseDir),
-               FileManager.default.fileExists(atPath: resolved.path) {
+
+            var baseCandidates: [URL] = []
+            if let tabBaseDir = tab.document.source.baseDirectoryURL {
+                baseCandidates.append(tabBaseDir)
+            }
+            baseCandidates.append(contentsOf: workspaceRootURLs)
+
+            var resolvedDirect: URL?
+            for baseDir in baseCandidates {
+                if let candidate = LocalAssetSchemeHandler.resolveLocalPath(pathWithoutFragment, baseDirectory: baseDir),
+                   FileManager.default.fileExists(atPath: candidate.path) {
+                    resolvedDirect = candidate
+                    break
+                }
+            }
+
+            if let resolved = resolvedDirect {
                 openFileURL(resolved, inNewTab: newTab, initialFragment: fragment)
             } else if let resolved = wikilinkResolver.resolve(
                 target: href,
                 relativeTo: tab.document.source.fileURL,
-                workspaceRoot: workspaceRoot?.url
+                workspaceRoots: workspaceRootURLs
             ) {
                 openFileURL(resolved, inNewTab: newTab, initialFragment: fragment)
             } else {
@@ -711,7 +786,7 @@ public final class WindowSessionState: Identifiable {
             if let resolved = wikilinkResolver.resolve(
                 target: href,
                 relativeTo: tab.document.source.fileURL,
-                workspaceRoot: workspaceRoot?.url
+                workspaceRoots: workspaceRootURLs
             ) {
                 if !newTab,
                    case .file(let currentURL) = tab.document.source,
@@ -761,7 +836,7 @@ public final class WindowSessionState: Identifiable {
             let expanded = DocumentTransclusionResolver.expand(
                 content: tab.document.content,
                 documentURL: tab.document.source.fileURL,
-                workspaceRoot: workspaceRoot?.url,
+                workspaceRoots: workspaceRootURLs,
                 wikilinkResolver: wikilinkResolver
             )
             renderDocument = LoadedDocument(
@@ -849,7 +924,7 @@ public final class WindowSessionState: Identifiable {
             expandedContent = DocumentTransclusionResolver.expand(
                 content: activeTab.document.content,
                 documentURL: activeTab.document.source.fileURL,
-                workspaceRoot: workspaceRoot?.url,
+                workspaceRoots: workspaceRootURLs,
                 wikilinkResolver: wikilinkResolver
             )
         } else {
@@ -1258,11 +1333,15 @@ public final class WindowSessionState: Identifiable {
         activeTab?.webController.findInPage(query: findQuery, forward: false)
     }
 
+    public func revealURLInFinder(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url.standardizedFileURL])
+    }
+
     public func revealActiveDocumentInFinder() {
-        if let activeTab {
-            NSWorkspace.shared.activateFileViewerSelecting([activeTab.document.source.fileURL])
-        } else if let workspaceRoot {
-            NSWorkspace.shared.activateFileViewerSelecting([workspaceRoot.url])
+        if let fileURL = activeTab?.document.source.revealableFileURL {
+            revealURLInFinder(fileURL)
+        } else if let firstRoot = workspaceRoots.first {
+            revealURLInFinder(firstRoot.url)
         }
     }
 

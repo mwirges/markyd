@@ -300,6 +300,13 @@ public struct QuickFilePickerOverlay: View {
                 .strokeBorder(isSelected ? Color.accentColor.opacity(0.38) : Color.clear, lineWidth: 0.75)
         )
         .contentShape(Rectangle())
+        .contextMenu {
+            if case .entry(let entry) = item {
+                Button("Reveal in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([entry.url])
+                }
+            }
+        }
     }
 
     private var footerHints: some View {

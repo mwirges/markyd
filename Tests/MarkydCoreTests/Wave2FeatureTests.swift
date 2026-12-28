@@ -60,6 +60,46 @@ final class Wave2FeatureTests: XCTestCase {
 
         let reloaded = store.load()
         XCTAssertEqual(reloaded, snapshot)
+        XCTAssertEqual(reloaded?.windows.first?.workspaceRootPaths, ["/tmp"])
+        XCTAssertEqual(reloaded?.windows.first?.workspaceRootPath, "/tmp")
+    }
+
+    func testSavedWindowStateMultiRootRoundTripAndLegacyDecoding() throws {
+        let multi = SavedWindowState(
+            tabs: [SavedTabState(filePath: "/tmp/a/readme.md")],
+            activeTabIndex: 0,
+            workspaceRootPaths: ["/tmp/a", "/tmp/b"],
+            isSidebarVisible: true,
+            sidebarModeRawValue: "files"
+        )
+        let encoded = try JSONEncoder().encode(multi)
+        let decodedMulti = try JSONDecoder().decode(SavedWindowState.self, from: encoded)
+        XCTAssertEqual(decodedMulti, multi)
+        XCTAssertEqual(decodedMulti.workspaceRootPaths, ["/tmp/a", "/tmp/b"])
+        XCTAssertEqual(decodedMulti.workspaceRootPath, "/tmp/a")
+
+        let legacyJSON = """
+        {
+          "tabs": [{ "filePath": "/tmp/legacy/doc.md" }],
+          "activeTabIndex": 0,
+          "workspaceRootPath": "/tmp/legacy",
+          "isSidebarVisible": true,
+          "sidebarModeRawValue": "files"
+        }
+        """.data(using: .utf8)!
+        let decodedLegacy = try JSONDecoder().decode(SavedWindowState.self, from: legacyJSON)
+        XCTAssertEqual(decodedLegacy.workspaceRootPaths, ["/tmp/legacy"])
+        XCTAssertEqual(decodedLegacy.workspaceRootPath, "/tmp/legacy")
+        XCTAssertTrue(decodedLegacy.isSidebarVisible)
+        XCTAssertEqual(decodedLegacy.sidebarModeRawValue, "files")
+    }
+
+    func testDocumentSourceRevealableFileURL() {
+        let fileURL = URL(fileURLWithPath: "/tmp/example.md")
+        XCTAssertEqual(DocumentSource.file(fileURL).revealableFileURL, fileURL)
+
+        let stdinURL = URL(fileURLWithPath: "/tmp/stdin-buf.md")
+        XCTAssertNil(DocumentSource.stdinBuffer(id: UUID(), title: "stdin", fileURL: stdinURL).revealableFileURL)
     }
 
     func testUserCSSSanitizerStripsExternalImportsAndURLs() {

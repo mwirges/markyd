@@ -12,6 +12,22 @@ public enum DocumentTransclusionResolver {
         wikilinkResolver: any WikilinkResolver = DefaultWorkspaceWikilinkResolver(),
         maxDepth: Int = 4
     ) -> String {
+        expand(
+            content: content,
+            documentURL: documentURL,
+            workspaceRoots: workspaceRoot.map { [$0] } ?? [],
+            wikilinkResolver: wikilinkResolver,
+            maxDepth: maxDepth
+        )
+    }
+
+    public static func expand(
+        content: String,
+        documentURL: URL?,
+        workspaceRoots: [URL],
+        wikilinkResolver: any WikilinkResolver = DefaultWorkspaceWikilinkResolver(),
+        maxDepth: Int = 4
+    ) -> String {
         var visited: Set<URL> = []
         if let documentURL {
             visited.insert(documentURL.standardizedFileURL)
@@ -19,7 +35,7 @@ public enum DocumentTransclusionResolver {
         return expandRecursive(
             content: content,
             documentURL: documentURL,
-            workspaceRoot: workspaceRoot,
+            workspaceRoots: workspaceRoots,
             wikilinkResolver: wikilinkResolver,
             visited: &visited,
             depth: 0,
@@ -30,7 +46,7 @@ public enum DocumentTransclusionResolver {
     private static func expandRecursive(
         content: String,
         documentURL: URL?,
-        workspaceRoot: URL?,
+        workspaceRoots: [URL],
         wikilinkResolver: any WikilinkResolver,
         visited: inout Set<URL>,
         depth: Int,
@@ -72,7 +88,7 @@ public enum DocumentTransclusionResolver {
             let expandedLine = expandTokensInLine(
                 line,
                 documentURL: documentURL,
-                workspaceRoot: workspaceRoot,
+                workspaceRoots: workspaceRoots,
                 wikilinkResolver: wikilinkResolver,
                 visited: &visited,
                 depth: depth,
@@ -87,7 +103,7 @@ public enum DocumentTransclusionResolver {
     private static func expandTokensInLine(
         _ line: String,
         documentURL: URL?,
-        workspaceRoot: URL?,
+        workspaceRoots: [URL],
         wikilinkResolver: any WikilinkResolver,
         visited: inout Set<URL>,
         depth: Int,
@@ -125,7 +141,7 @@ public enum DocumentTransclusionResolver {
                     let replacement = resolveObsidianEmbed(
                         rawInner: rawInner,
                         documentURL: documentURL,
-                        workspaceRoot: workspaceRoot,
+                        workspaceRoots: workspaceRoots,
                         wikilinkResolver: wikilinkResolver,
                         visited: &visited,
                         depth: depth,
@@ -146,7 +162,7 @@ public enum DocumentTransclusionResolver {
                        let replacement = resolveMMDTransclusion(
                            targetPath: rawInner,
                            documentURL: documentURL,
-                           workspaceRoot: workspaceRoot,
+                           workspaceRoots: workspaceRoots,
                            wikilinkResolver: wikilinkResolver,
                            visited: &visited,
                            depth: depth,
@@ -169,7 +185,7 @@ public enum DocumentTransclusionResolver {
     private static func resolveObsidianEmbed(
         rawInner: String,
         documentURL: URL?,
-        workspaceRoot: URL?,
+        workspaceRoots: [URL],
         wikilinkResolver: any WikilinkResolver,
         visited: inout Set<URL>,
         depth: Int,
@@ -189,7 +205,7 @@ public enum DocumentTransclusionResolver {
         // Image embed
         let ext = (targetPath as NSString).pathExtension.lowercased()
         if imageExtensions.contains(ext),
-           let resolvedImage = resolveAssetURL(targetPath, documentURL: documentURL, workspaceRoot: workspaceRoot) {
+           let resolvedImage = resolveAssetURL(targetPath, documentURL: documentURL, workspaceRoots: workspaceRoots) {
             let safePath = relativeOrFileReference(resolvedImage, relativeTo: documentURL)
             if let modifier, let width = Int(modifier), width > 0 {
                 return "<img src=\"\(escapeAttr(safePath))\" alt=\"\(escapeAttr(resolvedImage.lastPathComponent))\" width=\"\(width)\">"
@@ -202,7 +218,7 @@ public enum DocumentTransclusionResolver {
         guard let targetURL = wikilinkResolver.resolve(
             target: targetPath,
             relativeTo: documentURL,
-            workspaceRoot: workspaceRoot
+            workspaceRoots: workspaceRoots
         ) else {
             return "![[\(rawInner)]]"
         }
@@ -224,7 +240,7 @@ public enum DocumentTransclusionResolver {
         let expanded = expandRecursive(
             content: body,
             documentURL: standardized,
-            workspaceRoot: workspaceRoot,
+            workspaceRoots: workspaceRoots,
             wikilinkResolver: wikilinkResolver,
             visited: &visited,
             depth: depth + 1,
@@ -242,7 +258,7 @@ public enum DocumentTransclusionResolver {
     private static func resolveMMDTransclusion(
         targetPath: String,
         documentURL: URL?,
-        workspaceRoot: URL?,
+        workspaceRoots: [URL],
         wikilinkResolver: any WikilinkResolver,
         visited: inout Set<URL>,
         depth: Int,
@@ -251,7 +267,7 @@ public enum DocumentTransclusionResolver {
         guard targetPath.contains(".") || targetPath.contains("/") else {
             return nil
         }
-        guard let resolved = resolveAssetURL(targetPath, documentURL: documentURL, workspaceRoot: workspaceRoot) else {
+        guard let resolved = resolveAssetURL(targetPath, documentURL: documentURL, workspaceRoots: workspaceRoots) else {
             return nil
         }
         let standardized = resolved.standardizedFileURL
@@ -267,7 +283,7 @@ public enum DocumentTransclusionResolver {
         return expandRecursive(
             content: body,
             documentURL: standardized,
-            workspaceRoot: workspaceRoot,
+            workspaceRoots: workspaceRoots,
             wikilinkResolver: wikilinkResolver,
             visited: &visited,
             depth: depth + 1,
@@ -278,7 +294,7 @@ public enum DocumentTransclusionResolver {
     private static func resolveAssetURL(
         _ targetPath: String,
         documentURL: URL?,
-        workspaceRoot: URL?
+        workspaceRoots: [URL]
     ) -> URL? {
         let fm = FileManager.default
         if let baseDir = documentURL?.deletingLastPathComponent() {
@@ -287,12 +303,12 @@ public enum DocumentTransclusionResolver {
                 return direct
             }
         }
-        if let workspaceRoot {
+        let fileName = (targetPath as NSString).lastPathComponent.lowercased()
+        for workspaceRoot in workspaceRoots {
             let rootDirect = workspaceRoot.appendingPathComponent(targetPath).standardizedFileURL
             if fm.fileExists(atPath: rootDirect.path) {
                 return rootDirect
             }
-            let fileName = (targetPath as NSString).lastPathComponent.lowercased()
             let tree = WorkspaceNode.scanDirectory(workspaceRoot)
             if let hit = findFileByName(fileName, in: tree) {
                 return hit

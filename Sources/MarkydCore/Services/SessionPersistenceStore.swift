@@ -13,22 +13,75 @@ public struct SavedTabState: Codable, Equatable, Sendable {
 public struct SavedWindowState: Codable, Equatable, Sendable {
     public let tabs: [SavedTabState]
     public let activeTabIndex: Int
-    public let workspaceRootPath: String?
+    public let workspaceRootPaths: [String]
     public let isSidebarVisible: Bool
     public let sidebarModeRawValue: String
+
+    public var workspaceRootPath: String? {
+        workspaceRootPaths.first
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tabs
+        case activeTabIndex
+        case workspaceRootPaths
+        case workspaceRootPath
+        case isSidebarVisible
+        case sidebarModeRawValue
+    }
 
     public init(
         tabs: [SavedTabState],
         activeTabIndex: Int,
-        workspaceRootPath: String? = nil,
+        workspaceRootPaths: [String] = [],
         isSidebarVisible: Bool = false,
         sidebarModeRawValue: String = "outline"
     ) {
         self.tabs = tabs
         self.activeTabIndex = activeTabIndex
-        self.workspaceRootPath = workspaceRootPath
+        self.workspaceRootPaths = workspaceRootPaths
         self.isSidebarVisible = isSidebarVisible
         self.sidebarModeRawValue = sidebarModeRawValue
+    }
+
+    public init(
+        tabs: [SavedTabState],
+        activeTabIndex: Int,
+        workspaceRootPath: String?,
+        isSidebarVisible: Bool = false,
+        sidebarModeRawValue: String = "outline"
+    ) {
+        self.init(
+            tabs: tabs,
+            activeTabIndex: activeTabIndex,
+            workspaceRootPaths: workspaceRootPath.map { [$0] } ?? [],
+            isSidebarVisible: isSidebarVisible,
+            sidebarModeRawValue: sidebarModeRawValue
+        )
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.tabs = try container.decode([SavedTabState].self, forKey: .tabs)
+        self.activeTabIndex = try container.decode(Int.self, forKey: .activeTabIndex)
+        if let paths = try container.decodeIfPresent([String].self, forKey: .workspaceRootPaths) {
+            self.workspaceRootPaths = paths
+        } else if let legacyPath = try container.decodeIfPresent(String.self, forKey: .workspaceRootPath) {
+            self.workspaceRootPaths = [legacyPath]
+        } else {
+            self.workspaceRootPaths = []
+        }
+        self.isSidebarVisible = try container.decodeIfPresent(Bool.self, forKey: .isSidebarVisible) ?? false
+        self.sidebarModeRawValue = try container.decodeIfPresent(String.self, forKey: .sidebarModeRawValue) ?? "outline"
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(tabs, forKey: .tabs)
+        try container.encode(activeTabIndex, forKey: .activeTabIndex)
+        try container.encode(workspaceRootPaths, forKey: .workspaceRootPaths)
+        try container.encode(isSidebarVisible, forKey: .isSidebarVisible)
+        try container.encode(sidebarModeRawValue, forKey: .sidebarModeRawValue)
     }
 }
 

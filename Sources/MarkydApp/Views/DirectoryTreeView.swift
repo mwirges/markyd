@@ -2,59 +2,120 @@ import AppKit
 import MarkydCore
 import SwiftUI
 
-/// Collapsible workspace file tree displaying Markdown and Mermaid files in the opened folder.
+/// Collapsible workspace file tree displaying Markdown and Mermaid files across one or more opened folders.
 @MainActor
 public struct DirectoryTreeView: View {
-    public let rootNode: WorkspaceNode?
+    public let workspaceRoots: [WorkspaceNode]
     public let activeFileURL: URL?
     public let onSelectFile: (URL, _ newTab: Bool) -> Void
     public let onOpenFolder: () -> Void
-    public let onRefreshFolder: () -> Void
+    public let onRefreshFolder: (URL) -> Void
+    public let onRefreshAllFolders: () -> Void
+    public let onRemoveFolder: (URL) -> Void
+    public let onRevealInFinder: (URL) -> Void
 
     @State private var filterText: String = ""
+    @State private var collapsedRootFolders: Set<URL> = []
     @State private var expandedDirectories: Set<URL> = []
 
     public init(
-        rootNode: WorkspaceNode?,
+        workspaceRoots: [WorkspaceNode],
         activeFileURL: URL?,
         onSelectFile: @escaping (URL, _ newTab: Bool) -> Void,
         onOpenFolder: @escaping () -> Void,
-        onRefreshFolder: @escaping () -> Void
+        onRefreshFolder: @escaping (URL) -> Void,
+        onRefreshAllFolders: @escaping () -> Void,
+        onRemoveFolder: @escaping (URL) -> Void,
+        onRevealInFinder: @escaping (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     ) {
-        self.rootNode = rootNode
+        self.workspaceRoots = workspaceRoots
         self.activeFileURL = activeFileURL
         self.onSelectFile = onSelectFile
         self.onOpenFolder = onOpenFolder
         self.onRefreshFolder = onRefreshFolder
+        self.onRefreshAllFolders = onRefreshAllFolders
+        self.onRemoveFolder = onRemoveFolder
+        self.onRevealInFinder = onRevealInFinder
+    }
+
+    private var trimmedFilter: String {
+        filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isFiltering: Bool {
+        !trimmedFilter.isEmpty
+    }
+
+    private var duplicateRootNames: Set<String> {
+        var counts: [String: Int] = [:]
+        for root in workspaceRoots {
+            counts[root.name, default: 0] += 1
+        }
+        return Set(counts.filter { $0.value > 1 }.keys)
     }
 
     public var body: some View {
         VStack(spacing: 8) {
-            if let rootNode {
-                rootHeader(rootNode)
+            if !workspaceRoots.isEmpty {
+                foldersHeader
                 filterField
 
-                let children = filteredChildren(of: rootNode)
-                if children.isEmpty {
+                let sections = visibleSections
+                if isFiltering && sections.isEmpty {
                     emptyState(
                         icon: "doc.text.magnifyingglass",
-                        title: filterText.isEmpty ? "No Markdown Files" : "No Matching Files",
-                        subtitle: filterText.isEmpty
-                            ? "This folder does not contain .md or .mmd files."
-                            : "Try a different filename filter."
+                        title: "No Matching Files",
+                        subtitle: "Try a different filename filter."
                     )
                 } else {
+                    let duplicates = duplicateRootNames
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(children) { node in
-                                WorkspaceNodeRow(
-                                    node: node,
-                                    depth: 0,
-                                    activeFileURL: activeFileURL,
-                                    forceExpandAll: !filterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                    expandedDirectories: $expandedDirectories,
-                                    onSelectFile: onSelectFile
+                            ForEach(sections) { section in
+                                let isExpanded = isFiltering || !collapsedRootFolders.contains(section.root.url)
+                                let disambiguator = duplicates.contains(section.root.name)
+                                    ? parentDisambiguator(for: section.root.url)
+                                    : nil
+
+                                WorkspaceRootSectionHeader(
+                                    root: section.root,
+                                    disambiguator: disambiguator,
+                                    isExpanded: isExpanded,
+                                    onToggleExpand: {
+                                        withAnimation(.snappy(duration: 0.16)) {
+                                            if collapsedRootFolders.contains(section.root.url) {
+                                                collapsedRootFolders.remove(section.root.url)
+                                            } else {
+                                                collapsedRootFolders.insert(section.root.url)
+                                            }
+                                        }
+                                    },
+                                    onRefresh: { onRefreshFolder(section.root.url) },
+                                    onRemove: { onRemoveFolder(section.root.url) },
+                                    onRevealInFinder: { onRevealInFinder(section.root.url) }
                                 )
+
+                                if isExpanded {
+                                    if section.children.isEmpty {
+                                        Text("No supported files")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.tertiary)
+                                            .padding(.leading, 28)
+                                            .padding(.vertical, 4)
+                                    } else {
+                                        ForEach(section.children) { node in
+                                            WorkspaceNodeRow(
+                                                node: node,
+                                                depth: 1,
+                                                activeFileURL: activeFileURL,
+                                                forceExpandAll: isFiltering,
+                                                expandedDirectories: $expandedDirectories,
+                                                onSelectFile: onSelectFile,
+                                                onRevealInFinder: onRevealInFinder
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                         .padding(.horizontal, 8)
@@ -66,36 +127,52 @@ public struct DirectoryTreeView: View {
             }
         }
         .accessibilityIdentifier("directoryTreeView")
-        .onChange(of: rootNode?.url) { _, newURL in
-            if let newURL {
-                expandedDirectories = [newURL]
-            }
+        .onChange(of: workspaceRoots.map(\.url)) { _, validURLs in
+            let validSet = Set(validURLs)
+            collapsedRootFolders = collapsedRootFolders.intersection(validSet)
         }
     }
 
-    private func rootHeader(_ root: WorkspaceNode) -> some View {
+    private struct FolderSection: Identifiable {
+        var id: URL { root.url }
+        let root: WorkspaceNode
+        let children: [WorkspaceNode]
+    }
+
+    private var visibleSections: [FolderSection] {
+        if !isFiltering {
+            return workspaceRoots.map { FolderSection(root: $0, children: $0.children ?? []) }
+        }
+        return workspaceRoots.compactMap { root in
+            let filtered = filteredChildren(of: root)
+            guard !filtered.isEmpty else { return nil }
+            return FolderSection(root: root, children: filtered)
+        }
+    }
+
+    private var foldersHeader: some View {
         HStack(spacing: 6) {
             Image(systemName: "folder.fill")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-            Text(root.name)
+            Text(workspaceRoots.count > 1 ? "Folders (\(workspaceRoots.count))" : "Folders")
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
-                .truncationMode(.middle)
             Spacer()
-            Button(action: onRefreshFolder) {
+            Button(action: onRefreshAllFolders) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .medium))
             }
             .buttonStyle(.plain)
-            .help("Refresh Folder")
+            .help("Refresh All Folders")
 
             Button(action: onOpenFolder) {
                 Image(systemName: "folder.badge.plus")
                     .font(.system(size: 11, weight: .medium))
             }
             .buttonStyle(.plain)
-            .help("Open Different Folder… (⇧⌘O)")
+            .help("Add Folder… (⇧⌘O)")
+            .accessibilityIdentifier("sidebarAddFolderButton")
         }
         .padding(.horizontal, 12)
         .padding(.top, 2)
@@ -142,7 +219,7 @@ public struct DirectoryTreeView: View {
             Text("No Folder Open")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text("Open a folder to browse Markdown and Mermaid documents.")
+            Text("Open one or more folders to browse Markdown and Mermaid documents.")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -174,8 +251,13 @@ public struct DirectoryTreeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func parentDisambiguator(for url: URL) -> String? {
+        let parent = url.deletingLastPathComponent().lastPathComponent
+        return parent.isEmpty || parent == "/" ? nil : parent
+    }
+
     private func filteredChildren(of root: WorkspaceNode) -> [WorkspaceNode] {
-        let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = trimmedFilter
         guard !query.isEmpty else {
             return root.children ?? []
         }
@@ -195,6 +277,89 @@ public struct DirectoryTreeView: View {
 }
 
 @MainActor
+private struct WorkspaceRootSectionHeader: View {
+    let root: WorkspaceNode
+    let disambiguator: String?
+    let isExpanded: Bool
+    let onToggleExpand: () -> Void
+    let onRefresh: () -> Void
+    let onRemove: () -> Void
+    let onRevealInFinder: () -> Void
+
+    @State private var isHovering: Bool = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Button(action: onToggleExpand) {
+                HStack(spacing: 5) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 12)
+                    Image(systemName: isExpanded ? "folder.fill" : "folder")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    Text(root.name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let disambiguator {
+                        Text(disambiguator)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isHovering {
+                Button(action: onRefresh) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Refresh Folder")
+            }
+
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(isHovering ? 1.0 : 0.4)
+            .help("Remove Folder")
+            .accessibilityIdentifier("removeFolderButton_\(root.name)")
+        }
+        .padding(.vertical, 4.5)
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isHovering ? Color.primary.opacity(0.05) : Color.clear)
+        )
+        .onHover { hovering in
+            isHovering = hovering
+        }
+        .contextMenu {
+            Button("Reveal in Finder", action: onRevealInFinder)
+            Button("Refresh Folder", action: onRefresh)
+            Divider()
+            Button("Remove Folder", action: onRemove)
+        }
+    }
+}
+
+@MainActor
 private struct WorkspaceNodeRow: View {
     let node: WorkspaceNode
     let depth: Int
@@ -202,6 +367,7 @@ private struct WorkspaceNodeRow: View {
     let forceExpandAll: Bool
     @Binding var expandedDirectories: Set<URL>
     let onSelectFile: (URL, _ newTab: Bool) -> Void
+    let onRevealInFinder: (URL) -> Void
 
     private var isExpanded: Bool {
         forceExpandAll || expandedDirectories.contains(node.url)
@@ -223,7 +389,8 @@ private struct WorkspaceNodeRow: View {
                         activeFileURL: activeFileURL,
                         forceExpandAll: forceExpandAll,
                         expandedDirectories: $expandedDirectories,
-                        onSelectFile: onSelectFile
+                        onSelectFile: onSelectFile,
+                        onRevealInFinder: onRevealInFinder
                     )
                 }
             }
@@ -264,7 +431,7 @@ private struct WorkspaceNodeRow: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("Reveal in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([node.url])
+                onRevealInFinder(node.url)
             }
         }
     }
@@ -311,7 +478,7 @@ private struct WorkspaceNodeRow: View {
             }
             Divider()
             Button("Reveal in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([node.url])
+                onRevealInFinder(node.url)
             }
         }
     }

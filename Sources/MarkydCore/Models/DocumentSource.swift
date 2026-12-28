@@ -23,6 +23,15 @@ public enum DocumentSource: Hashable, Codable, Sendable {
         }
     }
 
+    public var revealableFileURL: URL? {
+        switch self {
+        case .file(let url):
+            return url
+        case .stdinBuffer:
+            return nil
+        }
+    }
+
     public var baseDirectoryURL: URL? {
         switch self {
         case .file(let url):

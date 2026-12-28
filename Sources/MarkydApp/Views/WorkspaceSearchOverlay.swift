@@ -5,7 +5,7 @@ import SwiftUI
 /// Top-anchored Liquid Glass `⇧⌘F` Workspace Full-Text Search overlay.
 @MainActor
 public struct WorkspaceSearchOverlay: View {
-    public let rootURL: URL
+    public let rootURLs: [URL]
     public let onSelectMatch: (WorkspaceSearchMatch, _ newTab: Bool) -> Void
     public let onDismiss: () -> Void
 
@@ -18,13 +18,35 @@ public struct WorkspaceSearchOverlay: View {
     @FocusState private var isSearchFocused: Bool
 
     public init(
+        rootURLs: [URL],
+        onSelectMatch: @escaping (WorkspaceSearchMatch, _ newTab: Bool) -> Void,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.rootURLs = rootURLs
+        self.onSelectMatch = onSelectMatch
+        self.onDismiss = onDismiss
+    }
+
+    public init(
         rootURL: URL,
         onSelectMatch: @escaping (WorkspaceSearchMatch, _ newTab: Bool) -> Void,
         onDismiss: @escaping () -> Void
     ) {
-        self.rootURL = rootURL
-        self.onSelectMatch = onSelectMatch
-        self.onDismiss = onDismiss
+        self.init(rootURLs: [rootURL], onSelectMatch: onSelectMatch, onDismiss: onDismiss)
+    }
+
+    private var headerTitle: String {
+        if rootURLs.count == 1, let only = rootURLs.first {
+            return "Search in \(only.lastPathComponent)"
+        }
+        return "Search in \(rootURLs.count) folders"
+    }
+
+    private var emptyStateSubtitle: String {
+        if rootURLs.count == 1, let only = rootURLs.first {
+            return only.path
+        }
+        return rootURLs.map(\.lastPathComponent).joined(separator: ", ")
     }
 
     public var body: some View {
@@ -75,7 +97,7 @@ public struct WorkspaceSearchOverlay: View {
             Image(systemName: "text.magnifyingglass")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
-            Text("Search in \(rootURL.lastPathComponent)")
+            Text(headerTitle)
                 .font(.system(size: 11.5, weight: .semibold))
                 .lineLimit(1)
             Spacer()
@@ -127,7 +149,7 @@ public struct WorkspaceSearchOverlay: View {
             emptyState(
                 symbol: "doc.text.magnifyingglass",
                 title: "Type to search across Markdown, Mermaid & CSV files",
-                subtitle: rootURL.path
+                subtitle: emptyStateSubtitle
             )
         } else if matches.isEmpty && !isSearching {
             emptyState(
@@ -213,6 +235,11 @@ public struct WorkspaceSearchOverlay: View {
                 .strokeBorder(isSelected ? Color.accentColor.opacity(0.38) : Color.clear, lineWidth: 0.75)
         )
         .contentShape(Rectangle())
+        .contextMenu {
+            Button("Reveal in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([match.fileURL])
+            }
+        }
     }
 
     private func highlightedSnippet(for match: WorkspaceSearchMatch) -> AttributedString {
@@ -270,11 +297,11 @@ public struct WorkspaceSearchOverlay: View {
         }
 
         isSearching = true
-        let targetRoot = rootURL
+        let targetRoots = rootURLs
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
-            let found = await WorkspaceSearchService.searchAsync(query: currentQuery, in: targetRoot)
+            let found = await WorkspaceSearchService.searchAsync(query: currentQuery, in: targetRoots)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 matches = found

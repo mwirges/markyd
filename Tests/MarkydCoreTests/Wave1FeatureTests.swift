@@ -100,4 +100,43 @@ final class Wave1FeatureTests: XCTestCase {
         XCTAssertEqual(matches.map(\.relativePath).sorted(), ["notes/design.markdown", "readme.md"])
         XCTAssertEqual(matches.first(where: { $0.relativePath == "readme.md" })?.lineNumber, 2)
     }
+
+    func testWorkspaceSearchAcrossMultipleRootsPrefixesDisambiguatesAndDeduplicates() throws {
+        let baseDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("markyd-multi-search-\(UUID().uuidString)")
+        let alphaDocs = baseDir.appendingPathComponent("alpha/docs")
+        let betaDocs = baseDir.appendingPathComponent("beta/docs")
+        let nestedDir = alphaDocs.appendingPathComponent("sub")
+        try FileManager.default.createDirectory(at: nestedDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: betaDocs, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: baseDir) }
+
+        try "Shared token alpha\n".write(
+            to: alphaDocs.appendingPathComponent("a.md"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "Shared token nested\n".write(
+            to: nestedDir.appendingPathComponent("n.md"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "Shared token beta\n".write(
+            to: betaDocs.appendingPathComponent("b.md"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        // Pass overlapping nested folder and duplicate basename roots ("docs")
+        let matches = WorkspaceSearchService.search(
+            query: "Shared token",
+            in: [alphaDocs, nestedDir, betaDocs, alphaDocs]
+        )
+
+        XCTAssertEqual(matches.count, 3)
+        XCTAssertEqual(
+            matches.map(\.relativePath).sorted(),
+            ["alpha/docs/a.md", "alpha/docs/sub/n.md", "beta/docs/b.md"]
+        )
+    }
 }

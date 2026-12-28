@@ -228,16 +228,19 @@ public final class AppState {
     }
 
     public func presentOpenFolderPanel(in targetSession: WindowSessionState? = nil) {
+        let session = targetSession ?? activeWindowSession
+        let hasExistingFolders = session?.hasWorkspaceFolders ?? false
+
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Open Folder"
-        panel.message = "Choose a folder to browse Markdown & Mermaid documents."
+        panel.allowsMultipleSelection = true
+        panel.prompt = hasExistingFolders ? "Add Folder" : "Open Folder"
+        panel.message = "Choose one or more folders to browse Markdown & Mermaid documents."
 
-        if panel.runModal() == .OK, let url = panel.url {
-            let session = targetSession ?? targetWindowSession(newWindow: false)
-            session.openFolderURL(url)
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            let resolvedSession = session ?? targetWindowSession(newWindow: false)
+            resolvedSession.openFolderURLs(panel.urls)
         }
     }
 
@@ -322,12 +325,12 @@ public final class AppState {
                     overrideKind: tab.document.overrideKind
                 )
             }
-            guard !savedTabs.isEmpty || session.workspaceRoot != nil else { return nil }
+            guard !savedTabs.isEmpty || !session.workspaceRoots.isEmpty else { return nil }
             let activeIdx = session.tabs.firstIndex(where: { $0.id == session.activeTabID }) ?? 0
             return SavedWindowState(
                 tabs: savedTabs,
                 activeTabIndex: max(0, min(activeIdx, max(0, savedTabs.count - 1))),
-                workspaceRootPath: session.workspaceRoot?.url.standardizedFileURL.path,
+                workspaceRootPaths: session.workspaceRoots.map { $0.url.standardizedFileURL.path },
                 isSidebarVisible: session.isSidebarVisible,
                 sidebarModeRawValue: session.sidebarMode.rawValue
             )
@@ -346,21 +349,20 @@ public final class AppState {
 
         for savedWin in snapshot.windows {
             let validTabs = savedWin.tabs.filter { fm.fileExists(atPath: $0.filePath) }
-            let validWorkspaceURL: URL? = {
-                guard let rootPath = savedWin.workspaceRootPath else { return nil }
+            let validWorkspaceURLs: [URL] = savedWin.workspaceRootPaths.compactMap { rootPath in
                 var isDir: ObjCBool = false
                 if fm.fileExists(atPath: rootPath, isDirectory: &isDir), isDir.boolValue {
-                    return URL(fileURLWithPath: rootPath)
+                    return URL(fileURLWithPath: rootPath).standardizedFileURL
                 }
                 return nil
-            }()
+            }
 
-            guard !validTabs.isEmpty || validWorkspaceURL != nil else { continue }
+            guard !validTabs.isEmpty || !validWorkspaceURLs.isEmpty else { continue }
             restoredAny = true
 
             let session = openManagedWindow()
-            if let validWorkspaceURL {
-                session.workspaceRoot = WorkspaceNode.scanDirectory(validWorkspaceURL)
+            if !validWorkspaceURLs.isEmpty {
+                session.workspaceRoots = validWorkspaceURLs.map { WorkspaceNode.scanDirectory($0) }
             }
             for tab in validTabs {
                 session.openFileURL(

@@ -46,10 +46,10 @@ public extension AppState {
         target.hostWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        if source.tabs.isEmpty && source.workspaceRoot == nil {
+        if source.tabs.isEmpty && source.workspaceRoots.isEmpty {
             if TabDragCoordinator.shared.isDragging {
                 Task { @MainActor [weak source] in
-                    guard let source, source.tabs.isEmpty, source.workspaceRoot == nil else { return }
+                    guard let source, source.tabs.isEmpty, source.workspaceRoots.isEmpty else { return }
                     source.hostWindow?.close()
                 }
             } else {

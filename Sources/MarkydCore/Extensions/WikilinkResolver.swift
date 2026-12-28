@@ -2,12 +2,35 @@ import Foundation
 
 public protocol WikilinkResolver: Sendable {
     func resolve(target: String, relativeTo currentDocumentURL: URL?, workspaceRoot: URL?) -> URL?
+    func resolve(target: String, relativeTo currentDocumentURL: URL?, workspaceRoots: [URL]) -> URL?
+}
+
+public extension WikilinkResolver {
+    func resolve(target: String, relativeTo currentDocumentURL: URL?, workspaceRoots: [URL]) -> URL? {
+        if workspaceRoots.isEmpty {
+            return resolve(target: target, relativeTo: currentDocumentURL, workspaceRoot: nil)
+        }
+        for root in workspaceRoots {
+            if let resolved = resolve(target: target, relativeTo: currentDocumentURL, workspaceRoot: root) {
+                return resolved
+            }
+        }
+        return nil
+    }
 }
 
 public struct DefaultWorkspaceWikilinkResolver: WikilinkResolver, Sendable {
     public init() {}
 
     public func resolve(target: String, relativeTo currentDocumentURL: URL?, workspaceRoot: URL?) -> URL? {
+        resolve(
+            target: target,
+            relativeTo: currentDocumentURL,
+            workspaceRoots: workspaceRoot.map { [$0] } ?? []
+        )
+    }
+
+    public func resolve(target: String, relativeTo currentDocumentURL: URL?, workspaceRoots: [URL]) -> URL? {
         let cleaned = normalizeTarget(target)
         guard !cleaned.isEmpty else { return nil }
 
@@ -23,7 +46,7 @@ public struct DefaultWorkspaceWikilinkResolver: WikilinkResolver, Sendable {
             }
         }
 
-        if let workspaceRoot {
+        for workspaceRoot in workspaceRoots {
             for candidate in candidateNames {
                 let directURL = workspaceRoot.appendingPathComponent(candidate).standardizedFileURL
                 if fm.fileExists(atPath: directURL.path) {

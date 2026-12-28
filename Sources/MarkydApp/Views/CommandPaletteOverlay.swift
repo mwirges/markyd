@@ -138,7 +138,7 @@ public struct CommandPaletteOverlay: View {
                 keywords: "finder show path",
                 symbol: "finder",
                 shortcut: nil,
-                isEnabled: hasActiveTab || session.workspaceRoot != nil,
+                isEnabled: session.activeTab?.document.source.revealableFileURL != nil || !session.workspaceRoots.isEmpty,
                 isActive: false
             ) {
                 onDismiss()

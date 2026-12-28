@@ -79,7 +79,7 @@ public struct GlassWindowRoot: View {
                             mode: $session.sidebarMode,
                             tocItems: session.activeTab?.tocItems ?? [],
                             activeHeadingID: session.activeTab?.activeHeadingID,
-                            workspaceRoot: session.workspaceRoot,
+                            workspaceRoots: session.workspaceRoots,
                             activeFileURL: session.activeTab?.document.source.fileURL,
                             annotations: session.activeTab?.annotations ?? [],
                             selectedAnnotationID: session.activeTab?.selectedAnnotationID,
@@ -92,8 +92,17 @@ public struct GlassWindowRoot: View {
                             onOpenFolder: {
                                 appState.presentOpenFolderPanel(in: session)
                             },
-                            onRefreshFolder: {
+                            onRefreshFolder: { url in
+                                session.refreshFolderURL(url)
+                            },
+                            onRefreshAllFolders: {
                                 session.refreshWorkspace()
+                            },
+                            onRemoveFolder: { url in
+                                session.removeFolderURL(url)
+                            },
+                            onRevealInFinder: { url in
+                                session.revealURLInFinder(url)
                             },
                             onSelectAnnotation: { anchor in
                                 session.selectAnnotation(anchor)
@@ -142,7 +151,9 @@ public struct GlassWindowRoot: View {
 
                 if session.isWorkspaceSearchVisible {
                     WorkspaceSearchOverlay(
-                        rootURL: session.workspaceRoot?.url ?? session.defaultQuickPickerDirectoryURL,
+                        rootURLs: session.workspaceRoots.isEmpty
+                            ? [session.defaultQuickPickerDirectoryURL]
+                            : session.workspaceRootURLs,
                         onSelectMatch: { match, newTab in
                             session.dismissAllOverlays()
                             session.openFileURL(
@@ -227,6 +238,11 @@ public struct GlassWindowRoot: View {
                             },
                             onCloseRawSource: {
                                 activeTab.isShowingRawSource = false
+                            },
+                            onRevealInFinder: {
+                                if let fileURL = activeTab.document.source.revealableFileURL {
+                                    session.revealURLInFinder(fileURL)
+                                }
                             }
                         )
                         .padding(.top, 8)
@@ -725,6 +741,13 @@ public struct GlassWindowRoot: View {
 
     @ViewBuilder
     private func tabContextMenu(for tab: DocumentTabState) -> some View {
+        if let fileURL = tab.document.source.revealableFileURL {
+            Button("Reveal in Finder") {
+                session.revealURLInFinder(fileURL)
+            }
+            Divider()
+        }
+
         Button("Move Tab to New Window") {
             appState.detachTabToNewWindow(tabID: tab.id, from: session.id, at: nil)
         }
@@ -762,7 +785,7 @@ public struct GlassWindowRoot: View {
         if targetSession.tabs.count > 1 {
             return "\(targetSession.windowTitle) (\(targetSession.tabs.count) tabs)"
         }
-        if targetSession.activeTab != nil || targetSession.workspaceRoot != nil {
+        if targetSession.activeTab != nil || !targetSession.workspaceRoots.isEmpty {
             return targetSession.windowTitle
         }
         return "Window \(fallbackIndex) (Empty)"

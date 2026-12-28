@@ -40,6 +40,32 @@ public struct WebExportPayload: Sendable {
     public let svgs: [String]
 }
 
+/// `WKWebView` subclass injecting "Reveal in Finder" into the document context menu.
+@MainActor
+public final class MarkydWKWebView: WKWebView {
+    public var canRevealInFinder: (() -> Bool)?
+    public var onRevealInFinder: (() -> Void)?
+
+    public override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard canRevealInFinder?() == true else { return }
+        if !menu.items.isEmpty {
+            menu.addItem(.separator())
+        }
+        let item = NSMenuItem(
+            title: "Reveal in Finder",
+            action: #selector(handleRevealInFinder(_:)),
+            keyEquivalent: ""
+        )
+        item.target = self
+        menu.addItem(item)
+    }
+
+    @objc private func handleRevealInFinder(_ sender: Any?) {
+        onRevealInFinder?()
+    }
+}
+
 /// Per-tab WebKit bridge controller managing a transparent WKWebView and `window.MarkydBridge` calls.
 @MainActor
 public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -102,6 +128,7 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
     }
 
     public let webView: WKWebView
+    private let markydWebView: MarkydWKWebView
 
     public var onTOCUpdated: (([TOCItem]) -> Void)?
     public var onActiveHeadingChanged: ((String?) -> Void)?
@@ -113,6 +140,14 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
     public var onCreateAnnotation: ((_ sourceLine: Int, _ selectedText: String) -> Void)?
     public var onAnnotationSelected: ((UUID) -> Void)?
     public var onScrollPositionChanged: ((Double) -> Void)?
+    public var canRevealInFinder: (() -> Bool)? {
+        get { markydWebView.canRevealInFinder }
+        set { markydWebView.canRevealInFinder = newValue }
+    }
+    public var onRevealInFinder: (() -> Void)? {
+        get { markydWebView.onRevealInFinder }
+        set { markydWebView.onRevealInFinder = newValue }
+    }
 
     private var isReady = false
     private var pendingRender: PendingRender?
@@ -121,12 +156,13 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
 
     public init(environment: WebEnvironment) {
         let config = environment.makeWebViewConfiguration()
-        let webView = WKWebView(frame: .zero, configuration: config)
+        let webView = MarkydWKWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.underPageBackgroundColor = .clear
         webView.allowsBackForwardNavigationGestures = false
         webView.allowsMagnification = false
 
+        self.markydWebView = webView
         self.webView = webView
         self.userContentController = config.userContentController
         super.init()
@@ -144,6 +180,8 @@ public final class WebDocumentController: NSObject, WKScriptMessageHandler, WKNa
             continuation.resume(returning: nil)
         }
         exportContinuations.removeAll()
+        markydWebView.canRevealInFinder = nil
+        markydWebView.onRevealInFinder = nil
         userContentController?.removeScriptMessageHandler(forName: "markyd")
         webView.navigationDelegate = nil
     }

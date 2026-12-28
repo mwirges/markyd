@@ -35,8 +35,16 @@ public enum WorkspaceSearchService {
         in rootURL: URL,
         maxResults: Int = 200
     ) async -> [WorkspaceSearchMatch] {
+        await searchAsync(query: query, in: [rootURL], maxResults: maxResults)
+    }
+
+    public static func searchAsync(
+        query: String,
+        in rootURLs: [URL],
+        maxResults: Int = 200
+    ) async -> [WorkspaceSearchMatch] {
         await Task.detached(priority: .userInitiated) {
-            search(query: query, in: rootURL, maxResults: maxResults)
+            search(query: query, in: rootURLs, maxResults: maxResults)
         }.value
     }
 
@@ -45,74 +53,123 @@ public enum WorkspaceSearchService {
         in rootURL: URL,
         maxResults: Int = 200
     ) -> [WorkspaceSearchMatch] {
+        search(query: query, in: [rootURL], maxResults: maxResults)
+    }
+
+    public static func search(
+        query: String,
+        in rootURLs: [URL],
+        maxResults: Int = 200
+    ) -> [WorkspaceSearchMatch] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, maxResults > 0 else { return [] }
 
-        let standardizedRoot = rootURL.standardizedFileURL
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: standardizedRoot.path, isDirectory: &isDir),
-              isDir.boolValue else {
-            return []
+        var uniqueRoots: [URL] = []
+        var seenRoots: Set<URL> = []
+        for rawRoot in rootURLs {
+            let standardized = rawRoot.standardizedFileURL
+            guard seenRoots.insert(standardized).inserted else { continue }
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDir),
+                  isDir.boolValue else {
+                continue
+            }
+            uniqueRoots.append(standardized)
         }
 
-        let files = collectFiles(in: standardizedRoot)
+        guard !uniqueRoots.isEmpty else { return [] }
+
+        let rootLabels = makeRootDisplayLabels(for: uniqueRoots)
+        let prefixWithRoot = uniqueRoots.count > 1
+        var seenFiles: Set<URL> = []
         var results: [WorkspaceSearchMatch] = []
         results.reserveCapacity(min(maxResults, 64))
 
-        for fileURL in files {
+        for (rootIndex, standardizedRoot) in uniqueRoots.enumerated() {
             if Task.isCancelled || results.count >= maxResults {
                 break
             }
 
-            if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-               size > maxFileBytes {
-                continue
-            }
+            let rootLabel = rootLabels[rootIndex]
+            let files = collectFiles(in: standardizedRoot)
 
-            guard let data = try? Data(contentsOf: fileURL),
-                  let content = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .utf16)
-                    ?? String(data: data, encoding: .isoLatin1) else {
-                continue
-            }
-
-            let relPath = relativePath(of: fileURL, to: standardizedRoot)
-            let normalized = content
-                .replacingOccurrences(of: "\r\n", with: "\n")
-                .replacingOccurrences(of: "\r", with: "\n")
-            let lines = normalized.components(separatedBy: "\n")
-
-            for (idx, line) in lines.enumerated() {
+            for fileURL in files {
                 if Task.isCancelled || results.count >= maxResults {
                     break
                 }
-                guard let range = line.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) else {
+                guard seenFiles.insert(fileURL.standardizedFileURL).inserted else {
                     continue
                 }
-                let col = line.distance(from: line.startIndex, to: range.lowerBound)
-                let length = line.distance(from: range.lowerBound, to: range.upperBound)
-                let snippet = line.trimmingCharacters(in: .whitespaces)
-                let displayLine = snippet.count > 220 ? String(snippet.prefix(220)) + "…" : line
-                let leadingTrim = line.prefix(while: { $0 == " " || $0 == "\t" }).count
-                let adjustedCol = max(0, col - leadingTrim)
-                let finalSnippet = displayLine.trimmingCharacters(in: .whitespaces)
-                let safeCol = min(adjustedCol, finalSnippet.count)
-                let safeLen = min(length, max(0, finalSnippet.count - safeCol))
 
-                results.append(
-                    WorkspaceSearchMatch(
-                        fileURL: fileURL,
-                        relativePath: relPath,
-                        lineNumber: idx + 1,
-                        lineText: finalSnippet,
-                        matchColumn: safeCol,
-                        matchLength: safeLen
+                if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                   size > maxFileBytes {
+                    continue
+                }
+
+                guard let data = try? Data(contentsOf: fileURL),
+                      let content = String(data: data, encoding: .utf8)
+                        ?? String(data: data, encoding: .utf16)
+                        ?? String(data: data, encoding: .isoLatin1) else {
+                    continue
+                }
+
+                let innerRelPath = relativePath(of: fileURL, to: standardizedRoot)
+                let relPath = prefixWithRoot ? "\(rootLabel)/\(innerRelPath)" : innerRelPath
+                let normalized = content
+                    .replacingOccurrences(of: "\r\n", with: "\n")
+                    .replacingOccurrences(of: "\r", with: "\n")
+                let lines = normalized.components(separatedBy: "\n")
+
+                for (idx, line) in lines.enumerated() {
+                    if Task.isCancelled || results.count >= maxResults {
+                        break
+                    }
+                    guard let range = line.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) else {
+                        continue
+                    }
+                    let col = line.distance(from: line.startIndex, to: range.lowerBound)
+                    let length = line.distance(from: range.lowerBound, to: range.upperBound)
+                    let snippet = line.trimmingCharacters(in: .whitespaces)
+                    let displayLine = snippet.count > 220 ? String(snippet.prefix(220)) + "…" : line
+                    let leadingTrim = line.prefix(while: { $0 == " " || $0 == "\t" }).count
+                    let adjustedCol = max(0, col - leadingTrim)
+                    let finalSnippet = displayLine.trimmingCharacters(in: .whitespaces)
+                    let safeCol = min(adjustedCol, finalSnippet.count)
+                    let safeLen = min(length, max(0, finalSnippet.count - safeCol))
+
+                    results.append(
+                        WorkspaceSearchMatch(
+                            fileURL: fileURL,
+                            relativePath: relPath,
+                            lineNumber: idx + 1,
+                            lineText: finalSnippet,
+                            matchColumn: safeCol,
+                            matchLength: safeLen
+                        )
                     )
-                )
+                }
             }
         }
 
         return results
+    }
+
+    private static func makeRootDisplayLabels(for roots: [URL]) -> [String] {
+        var counts: [String: Int] = [:]
+        for root in roots {
+            let name = root.lastPathComponent.isEmpty ? root.path : root.lastPathComponent
+            counts[name, default: 0] += 1
+        }
+        return roots.map { root in
+            let name = root.lastPathComponent.isEmpty ? root.path : root.lastPathComponent
+            if (counts[name] ?? 0) > 1 {
+                let parent = root.deletingLastPathComponent().lastPathComponent
+                if !parent.isEmpty && parent != "/" {
+                    return "\(parent)/\(name)"
+                }
+            }
+            return name
+        }
     }
 
     private static func collectFiles(in rootURL: URL, maxDepth: Int = 8) -> [URL] {

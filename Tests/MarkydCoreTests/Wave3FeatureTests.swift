@@ -79,6 +79,37 @@ final class Wave3FeatureTests: XCTestCase {
         XCTAssertTrue(cyclic.contains("Transclusion skipped"))
     }
 
+    func testWikilinkAndTransclusionAcrossMultipleWorkspaceRoots() throws {
+        let baseDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("markyd-multi-root-test-\(UUID().uuidString)")
+        let rootA = baseDir.appendingPathComponent("folderA")
+        let rootB = baseDir.appendingPathComponent("folderB")
+        try FileManager.default.createDirectory(at: rootA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: rootB, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: baseDir) }
+
+        let mainURL = rootA.appendingPathComponent("Main.md")
+        let remoteNoteURL = rootB.appendingPathComponent("SharedGuide.md")
+        try "Main doc".write(to: mainURL, atomically: true, encoding: .utf8)
+        try "# Overview\nContent from folder B.\n".write(to: remoteNoteURL, atomically: true, encoding: .utf8)
+
+        let resolver = DefaultWorkspaceWikilinkResolver()
+        let resolved = resolver.resolve(
+            target: "[[SharedGuide#Overview]]",
+            relativeTo: mainURL,
+            workspaceRoots: [rootA, rootB]
+        )
+        XCTAssertEqual(resolved?.standardizedFileURL, remoteNoteURL.standardizedFileURL)
+
+        let expanded = DocumentTransclusionResolver.expand(
+            content: "![[SharedGuide#Overview]]",
+            documentURL: mainURL,
+            workspaceRoots: [rootA, rootB]
+        )
+        XCTAssertTrue(expanded.contains("> [!NOTE] SharedGuide § Overview"))
+        XCTAssertTrue(expanded.contains("> Content from folder B."))
+    }
+
     func testQuickLookHTMLRendererEscapesHTMLAndRendersModes() {
         let mdHTML = QuickLookHTMLRenderer.render(
             title: "Spec <v1>",

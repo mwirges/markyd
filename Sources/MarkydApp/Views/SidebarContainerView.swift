@@ -1,3 +1,4 @@
+import AppKit
 import MarkydCore
 import SwiftUI
 
@@ -14,14 +15,17 @@ public struct SidebarContainerView: View {
     @Binding public var mode: SidebarMode
     public let tocItems: [TOCItem]
     public let activeHeadingID: String?
-    public let workspaceRoot: WorkspaceNode?
+    public let workspaceRoots: [WorkspaceNode]
     public let activeFileURL: URL?
     public let annotations: [AnnotationAnchor]
     public let selectedAnnotationID: UUID?
     public let onSelectHeading: (String) -> Void
     public let onSelectFile: (URL, _ newTab: Bool) -> Void
     public let onOpenFolder: () -> Void
-    public let onRefreshFolder: () -> Void
+    public let onRefreshFolder: (URL) -> Void
+    public let onRefreshAllFolders: () -> Void
+    public let onRemoveFolder: (URL) -> Void
+    public let onRevealInFinder: (URL) -> Void
     public let onSelectAnnotation: (AnnotationAnchor) -> Void
     public let onUpdateAnnotationNote: (UUID, String) -> Void
     public let onDeleteAnnotation: (UUID) -> Void
@@ -30,14 +34,17 @@ public struct SidebarContainerView: View {
         mode: Binding<SidebarMode>,
         tocItems: [TOCItem],
         activeHeadingID: String?,
-        workspaceRoot: WorkspaceNode?,
+        workspaceRoots: [WorkspaceNode],
         activeFileURL: URL?,
         annotations: [AnnotationAnchor] = [],
         selectedAnnotationID: UUID? = nil,
         onSelectHeading: @escaping (String) -> Void,
         onSelectFile: @escaping (URL, _ newTab: Bool) -> Void,
         onOpenFolder: @escaping () -> Void,
-        onRefreshFolder: @escaping () -> Void,
+        onRefreshFolder: @escaping (URL) -> Void,
+        onRefreshAllFolders: @escaping () -> Void,
+        onRemoveFolder: @escaping (URL) -> Void,
+        onRevealInFinder: @escaping (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
         onSelectAnnotation: @escaping (AnnotationAnchor) -> Void = { _ in },
         onUpdateAnnotationNote: @escaping (UUID, String) -> Void = { _, _ in },
         onDeleteAnnotation: @escaping (UUID) -> Void = { _ in }
@@ -45,7 +52,7 @@ public struct SidebarContainerView: View {
         self._mode = mode
         self.tocItems = tocItems
         self.activeHeadingID = activeHeadingID
-        self.workspaceRoot = workspaceRoot
+        self.workspaceRoots = workspaceRoots
         self.activeFileURL = activeFileURL
         self.annotations = annotations
         self.selectedAnnotationID = selectedAnnotationID
@@ -53,6 +60,9 @@ public struct SidebarContainerView: View {
         self.onSelectFile = onSelectFile
         self.onOpenFolder = onOpenFolder
         self.onRefreshFolder = onRefreshFolder
+        self.onRefreshAllFolders = onRefreshAllFolders
+        self.onRemoveFolder = onRemoveFolder
+        self.onRevealInFinder = onRevealInFinder
         self.onSelectAnnotation = onSelectAnnotation
         self.onUpdateAnnotationNote = onUpdateAnnotationNote
         self.onDeleteAnnotation = onDeleteAnnotation
@@ -73,11 +83,14 @@ public struct SidebarContainerView: View {
                 )
             case .files:
                 DirectoryTreeView(
-                    rootNode: workspaceRoot,
+                    workspaceRoots: workspaceRoots,
                     activeFileURL: activeFileURL,
                     onSelectFile: onSelectFile,
                     onOpenFolder: onOpenFolder,
-                    onRefreshFolder: onRefreshFolder
+                    onRefreshFolder: onRefreshFolder,
+                    onRefreshAllFolders: onRefreshAllFolders,
+                    onRemoveFolder: onRemoveFolder,
+                    onRevealInFinder: onRevealInFinder
                 )
             case .annotations:
                 AnnotationsSidebarView(

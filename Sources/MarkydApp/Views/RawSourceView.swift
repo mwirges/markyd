@@ -8,6 +8,7 @@ public struct RawSourceView: View {
     public let document: LoadedDocument
     public let onOpenExternalEditor: () -> Void
     public let onCloseRawSource: () -> Void
+    public let onRevealInFinder: (() -> Void)?
 
     @State private var filterText: String = ""
     @State private var copiedFeedback: Bool = false
@@ -15,11 +16,13 @@ public struct RawSourceView: View {
     public init(
         document: LoadedDocument,
         onOpenExternalEditor: @escaping () -> Void,
-        onCloseRawSource: @escaping () -> Void
+        onCloseRawSource: @escaping () -> Void,
+        onRevealInFinder: (() -> Void)? = nil
     ) {
         self.document = document
         self.onOpenExternalEditor = onOpenExternalEditor
         self.onCloseRawSource = onCloseRawSource
+        self.onRevealInFinder = onRevealInFinder
     }
 
     private var indexedLines: [(number: Int, text: String)] {
@@ -70,6 +73,18 @@ public struct RawSourceView: View {
         )
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
+        .contentShape(Rectangle())
+        .contextMenu {
+            if let fileURL = document.source.revealableFileURL {
+                Button("Reveal in Finder") {
+                    if let onRevealInFinder {
+                        onRevealInFinder()
+                    } else {
+                        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                    }
+                }
+            }
+        }
         .accessibilityIdentifier("rawSourceView")
     }
 
